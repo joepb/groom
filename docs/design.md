@@ -4,7 +4,7 @@ This is the source of truth for the decisions made so far. If code, README or an
 
 ## 1. What Groom is
 
-An opinionated, authoritative source formatter, in the spirit of `gofmt`, `rustfmt` (`cargo fmt`) and Prettier. The first real target is C#. XML comes first as a small vertical slice. Other languages may follow later, but the project is not committed to becoming a general Prettier replacement.
+An opinionated, authoritative source formatter, in the spirit of `gofmt`, `rustfmt` (`cargo fmt`) and Prettier. The first real target is C#. JSON comes first as a small vertical slice, XML second. Other languages may follow later, but the project is not committed to becoming a general Prettier replacement.
 
 The defining rule: **the output is a pure function of the syntax tree plus a short, explicit list of input facts.** Adding or removing whitespace in the input must not change the output, except through those allowed facts.
 
@@ -16,7 +16,7 @@ Allowed input facts (C#):
 
 Everything else, including where the author put line breaks, is ignored. For example `[a,b,\nc,d]`, `[a,b,c,d]` and `[a,b,c,d\n]` all format identically.
 
-(Allowed facts for XML are **Open**; see section 8.)
+(Allowed facts for JSON and XML are **Open**; see section 8.)
 
 ## 2. Why this exists
 
@@ -29,12 +29,12 @@ Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit a
 ## 3. Hard constraints
 
 1. **Layout never reads source line breaks.** The printer receives a layout-free document built from the syntax tree and the allowed facts. This is enforced by structure, not discipline: nothing in the printing code can see source positions of whitespace.
-2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line.
+2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line. A language rule may also force a break based on the syntax tree, such as a maximum number of items on one line.
 3. **Core libraries target `netstandard2.0` and have no package dependencies.** This is so they can run inside Roslyn source generators. Needed polyfill types (for example `IsExternalInit`) are internal files in the library, not a package. Do not add `System.Memory`, `System.Text.Json` or similar to the core without asking. If spans are wanted for speed, benchmark first and ask.
 4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
-5. **One public entry point.** `Formatter.Format(text, options)` is the single way in. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
+5. **One public entry point.** `FileFormat.Format(source, options)` is the single way in. The caller picks the language: `FileFormat.FromFilename` chooses it from a file name, and for a string or fragment it is named explicitly (for example `FileFormat.Json`). The language is never guessed from the text. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
 6. **Language-agnostic parts are separate from language parts.** Document model, renderer, verification and options live in `Groom.Core`. Each language lives in its own assembly that depends on `Groom.Core`. Do not build a plugin framework or language abstraction layer until a second language needs one.
-7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
+7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings, final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
 8. **The spec lives in the code.** Each style rule is a named unit with an ID, a one-line description and input to expected-output examples. Tests run every example, and also run it through the idempotence and perturbation checks. A readable style guide is generated from the same rules (`groom spec`, later). The exact way to attach examples (attributes next to the rule, or example files linked by rule ID) is **Open**; try attributes first on the first few rules and see how it reads.
 
 ## 4. Pipeline
@@ -46,12 +46,13 @@ source text
   -> Build document (one printer per node kind -> layout-free Doc tree)
   -> Order members  (C# only: usings, type members; works on the tree before printing)
   -> Render         (Doc -> text at the configured width)
-  -> Verify         (token-stream check, then format again and compare)
 ```
 
 Code layout: one file per stage, named for what it does, in this order. One printer file per construct family. The Doc type is small and closed (text, line, group, indent and a few more). The renderer is one self-contained file.
 
 ## 5. Verification (built before the printers)
+
+These checks run in the test suite, not as a step of formatting. The tests must therefore cover each language broadly, with generated input as well as written examples.
 
 - **Token-stream check:** after formatting, the sequence of non-trivia tokens must equal the input's. Formatting may only change whitespace, comment placement and explicitly allowed ordering. This works without a second parser and is the safety net against a misparse.
 - **Idempotence:** formatting the output again changes nothing.
@@ -60,12 +61,13 @@ Code layout: one file per stage, named for what it does, in this order. One prin
 
 ## 6. Fragments (for generators)
 
-`Formatter.FormatFragment(code, kind, baseIndent, options)`:
+`FileFormat.FormatFragment(code, kind, baseIndent, options)`:
 - `kind` is required (members, statements, expression, type body). Do not guess from the text; parsing depends on context.
 - A fragment must have balanced brackets: it never contains more closing than opening brackets, so indentation never goes below the base. The lexer checks this first (ignoring strings, characters, comments and inactive `#if` branches) and returns a clear error otherwise.
 - Every output line is indented at least `baseIndent`; the starting indentation counts toward the line width.
 - A generator that emits `namespace X {` and `}` in separate pieces should format the assembled file, not the pieces.
-- Invalid code returns an error with a location, it does not throw.
+- Invalid code throws a `PositionedException` carrying the offset and length of the problem. No partial output is returned. This holds for whole files as well as fragments.
+- **Open:** whether the outermost container of a fragment is forced to expand, as a document root is (`JSON-003`). A fragment may be inserted into a larger file. The caller has to say; the printer cannot tell from the tree. What a JSON fragment is has not been decided either.
 
 ## 7. Parser decision for C#
 
@@ -82,7 +84,61 @@ Unknown node kinds (if Roslyn were ever used in a generator host) would be print
 
 The parser is hand-written. Generating the AST node types and visitors from a compact description is a reasonable later dogfooding project, using Groom's fragment API on the output.
 
-## 8. XML (first vertical slice)
+## 8. JSON and XML (vertical slices)
+
+### JSON (first)
+
+Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI, perturbation test) on the smallest useful language. Its spec is tiny, and .NET projects carry `appsettings.json` and similar files.
+
+Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. There are no allowed input facts.
+
+Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use an indent of 4.
+
+- `JSON-001` An object or array below the root stays on one line if it has at most 4 direct items and fits the width.
+
+  ```json
+  [
+      { "a": 1 },
+      { "b": [1, 2, 3, 4] }
+  ]
+  ```
+
+- `JSON-002` With 5 or more items, every item goes on its own line, and so every enclosing object or array breaks too.
+
+  ```json
+  [
+      [
+          1,
+          2,
+          3,
+          4,
+          5
+      ]
+  ]
+  ```
+
+- `JSON-003` A non-empty root object or array is always expanded.
+
+  ```json
+  {
+      "Logging": { "Level": "Debug" }
+  }
+  ```
+
+- `JSON-004` Objects have spaces inside their braces, arrays have none inside their brackets, and empty ones are `{}` and `[]`.
+
+  ```json
+  {
+      "a": [1, { "b": 2 }],
+      "c": {},
+      "d": []
+  }
+  ```
+
+- `JSON-005` Blank lines are removed.
+- `JSON-006` Strings, numbers and literals are printed exactly as written. Number cleanup may be considered later.
+
+### XML (second)
 
 Purpose: exercise the whole pipeline (parse, document, render, verify, CLI, perturbation test) on a small language, and format `.csproj`, `.props` and `.DotSettings` files, which live in the same repos.
 
@@ -133,11 +189,12 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 
 - **M0 Scaffold:** solution and projects (`Groom.Core`, `Groom.Xml`, `Groom.Cli`, `Groom.Tests`), build and test CI, `.gitattributes`, `.editorconfig`, empty `.git-blame-ignore-revs`. Nothing is published.
 - **M1 Verification harness:** idempotence test, token-stream check, perturbation test, snapshot tests, benchmark project skeleton.
-- **M2 XML vertical slice:** lexer, parser, printer, CLI with `--check` and stdin, on the harness. XML rules written with examples first.
-- **M3 C# parser spike:** lexer and subset parser, differential test against Roslyn on a corpus, report the numbers, decide.
-- **M4 C# printing:** constructs in batches, each batch starting with rules and examples; fragment API.
-- **M5 Ordering:** `using` and member ordering pass.
-- **M6 Packaging:** `dotnet tool`, self-contained binaries, NuGet Trusted Publishing, orchestrator integration docs.
+- **M2 JSON vertical slice:** lexer, parser, printer, CLI with `--check` and stdin, on the harness. JSON rules written with examples first.
+- **M3 XML vertical slice:** the same for XML. XML rules written with examples first.
+- **M4 C# parser spike:** lexer and subset parser, differential test against Roslyn on a corpus, report the numbers, decide.
+- **M5 C# printing:** constructs in batches, each batch starting with rules and examples; fragment API.
+- **M6 Ordering:** `using` and member ordering pass.
+- **M7 Packaging:** `dotnet tool`, self-contained binaries, NuGet Trusted Publishing, orchestrator integration docs.
 - **Later:** editor daemon, `groom spec`, other languages, source-generator dogfooding.
 
 ## 13. Reference points

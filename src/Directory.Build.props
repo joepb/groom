@@ -6,6 +6,11 @@
     <RootNamespace>Groom.$(MSBuildProjectName)</RootNamespace>
   </PropertyGroup>
 
+  <!-- Internals stay internal, but the tests can see them. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Tests'">
+    <InternalsVisibleTo Include="Groom.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

@@ -3,8 +3,6 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <!-- Remove once the first test exists: lets a project with no tests pass. -->
-    <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
+    <ProjectReference Include="..\Groom\Groom.csproj" />
+    <ProjectReference Include="..\Json\Json.csproj" />
     <ProjectReference Include="..\Xml\Xml.csproj" />
   </ItemGroup>
 
