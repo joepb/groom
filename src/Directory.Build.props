@@ -3,7 +3,7 @@
   <!-- Folders and project files are named without the prefix: Core/Core.csproj builds Groom.Core. -->
   <PropertyGroup>
     <AssemblyName>Groom.$(MSBuildProjectName)</AssemblyName>
-    <RootNamespace>$(AssemblyName)</RootNamespace>
+    <RootNamespace>Groom.$(MSBuildProjectName)</RootNamespace>
   </PropertyGroup>
 
   <PropertyGroup>
