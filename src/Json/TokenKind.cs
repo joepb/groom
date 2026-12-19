@@ -2,7 +2,9 @@ namespace Groom.Json;
 
 internal enum TokenKind
 {
-    Error = 0,
+    Error = -1,
+    EndOfFile = 0,
+
     Whitespace,
     NewLine,
     BraceOpen,
@@ -15,5 +17,4 @@ internal enum TokenKind
     Number,
     Boolean,
     Null,
-    EndOfFile
 }
