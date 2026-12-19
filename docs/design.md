@@ -32,7 +32,7 @@ Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit a
 2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line. A language rule may also force a break based on the syntax tree, such as a maximum number of items on one line.
 3. **Core libraries target `netstandard2.0` and have no package dependencies.** This is so they can run inside Roslyn source generators. Needed polyfill types (for example `IsExternalInit`) are internal files in the library, not a package. Do not add `System.Memory`, `System.Text.Json` or similar to the core without asking. If spans are wanted for speed, benchmark first and ask.
 4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
-5. **One public entry point.** `Formatter.Format(text, options)` is the single way in. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
+5. **One public entry point.** `FileFormat.Format(source, options)` is the single way in. The caller picks the language: `FileFormat.FromFilename` chooses it from a file name, and for a string or fragment it is named explicitly (for example `FileFormat.Json`). The language is never guessed from the text. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
 6. **Language-agnostic parts are separate from language parts.** Document model, renderer, verification and options live in `Groom.Core`. Each language lives in its own assembly that depends on `Groom.Core`. Do not build a plugin framework or language abstraction layer until a second language needs one.
 7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings, final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
 8. **The spec lives in the code.** Each style rule is a named unit with an ID, a one-line description and input to expected-output examples. Tests run every example, and also run it through the idempotence and perturbation checks. A readable style guide is generated from the same rules (`groom spec`, later). The exact way to attach examples (attributes next to the rule, or example files linked by rule ID) is **Open**; try attributes first on the first few rules and see how it reads.
@@ -61,12 +61,12 @@ These checks run in the test suite, not as a step of formatting. The tests must 
 
 ## 6. Fragments (for generators)
 
-`Formatter.FormatFragment(code, kind, baseIndent, options)`:
+`FileFormat.FormatFragment(code, kind, baseIndent, options)`:
 - `kind` is required (members, statements, expression, type body). Do not guess from the text; parsing depends on context.
 - A fragment must have balanced brackets: it never contains more closing than opening brackets, so indentation never goes below the base. The lexer checks this first (ignoring strings, characters, comments and inactive `#if` branches) and returns a clear error otherwise.
 - Every output line is indented at least `baseIndent`; the starting indentation counts toward the line width.
 - A generator that emits `namespace X {` and `}` in separate pieces should format the assembled file, not the pieces.
-- Invalid code returns an error with a location, it does not throw.
+- Invalid code throws a `PositionedException` carrying the offset and length of the problem. No partial output is returned. This holds for whole files as well as fragments.
 - **Open:** whether the outermost container of a fragment is forced to expand, as a document root is (`JSON-003`). A fragment may be inserted into a larger file. The caller has to say; the printer cannot tell from the tree. What a JSON fragment is has not been decided either.
 
 ## 7. Parser decision for C#

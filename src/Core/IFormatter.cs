@@ -1,6 +1,6 @@
 namespace Groom.Core;
 
-public interface IFormatter
+internal interface IFormatter
 {
     string Format(string source, FormatOptions options);
 }
