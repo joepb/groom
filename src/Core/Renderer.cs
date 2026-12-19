@@ -4,11 +4,10 @@ using System.Text;
 
 namespace Groom.Core;
 
-internal static class DocRenderer
+internal static class Renderer
 {
-    public static string Render(Doc document, FormatOptions? options = null)
+    public static string Render(Doc document, FormatOptions options)
     {
-        options ??= FormatOptions.Default;
         var indentChunk = options.UseTabs ? "\t" : new string(' ', options.IndentSize);
 
         var sb = new StringBuilder();

@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
+    <ProjectReference Include="..\Groom\Groom.csproj" />
     <ProjectReference Include="..\Json\Json.csproj" />
     <ProjectReference Include="..\Xml\Xml.csproj" />
   </ItemGroup>

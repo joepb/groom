@@ -46,12 +46,13 @@ source text
   -> Build document (one printer per node kind -> layout-free Doc tree)
   -> Order members  (C# only: usings, type members; works on the tree before printing)
   -> Render         (Doc -> text at the configured width)
-  -> Verify         (token-stream check, then format again and compare)
 ```
 
 Code layout: one file per stage, named for what it does, in this order. One printer file per construct family. The Doc type is small and closed (text, line, group, indent and a few more). The renderer is one self-contained file.
 
 ## 5. Verification (built before the printers)
+
+These checks run in the test suite, not as a step of formatting. The tests must therefore cover each language broadly, with generated input as well as written examples.
 
 - **Token-stream check:** after formatting, the sequence of non-trivia tokens must equal the input's. Formatting may only change whitespace, comment placement and explicitly allowed ordering. This works without a second parser and is the safety net against a misparse.
 - **Idempotence:** formatting the output again changes nothing.

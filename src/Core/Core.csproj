@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Groom" />
     <InternalsVisibleTo Include="Groom.Json" />
   </ItemGroup>
 

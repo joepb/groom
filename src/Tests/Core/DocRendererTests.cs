@@ -15,7 +15,7 @@ public class DocRendererTests
         bool finalNewLine = false,
         bool trimTrailingWhitespace = true
     ) =>
-        DocRenderer.Render(doc, new FormatOptions
+        Renderer.Render(doc, new FormatOptions
         {
             LineWidth = lineWidth,
             IndentSize = indentSize,

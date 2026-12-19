@@ -1,7 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using System.Text;
 using Groom.Core;
 
 namespace Groom.Json;
@@ -11,14 +8,16 @@ internal sealed class Printer
     private readonly JsonNode _root;
     private readonly string _source;
 
-    public Printer(JsonNode root, string source)
+    private Printer(JsonNode root, string source)
     {
         _root = root;
         _source = source;
     }
-    public Doc Print()
+
+    public static Doc Print(JsonNode root, string source)
     {
-        return PrintNode(_root);
+        var printer = new Printer(root, source);
+        return printer.PrintNode(root);
     }
 
     private Doc PrintNode(JsonNode node)
