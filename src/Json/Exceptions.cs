@@ -65,11 +65,3 @@ internal sealed class InvalidNumberException : InvalidTokenException
     {
     }
 }
-
-internal sealed class UnexpectedCharacterException : InvalidTokenException
-{
-    internal UnexpectedCharacterException(int offset, int length) : base("Unexpected token", offset, length)
-    {
-    }
-}
-
