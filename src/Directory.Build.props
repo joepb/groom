@@ -1,0 +1,21 @@
+<Project>
+
+  <!-- Folders and project files are named without the prefix: Core/Core.csproj builds Groom.Core. -->
+  <PropertyGroup>
+    <AssemblyName>Groom.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>Groom.$(MSBuildProjectName)</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- GitHub Actions sets CI=true. Locally, warnings never fail the build. -->
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>

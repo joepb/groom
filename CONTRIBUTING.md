@@ -34,7 +34,19 @@ All commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 - Mark breaking changes with `!` after the type or scope, or with a `BREAKING CHANGE:` footer.
 - Because squash merge is the only merge method, the pull request title becomes the commit message on `main`. The title must follow this convention.
 
-Build and test instructions will be added here once the solution exists.
+## Building and testing
+
+You need the .NET 11 SDK (see `global.json`).
+
+Run from the `src/` folder, where the solution (`Groom.slnx`) and all projects live:
+
+```sh
+cd src
+dotnet build
+dotnet test
+```
+
+Warnings do not fail local builds but do fail CI. Run `CI=true dotnet build` to reproduce CI.
 
 ## Security
 
