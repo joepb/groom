@@ -5,6 +5,4 @@ namespace System.Runtime.CompilerServices;
     AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property,
     AllowMultiple = false,
     Inherited = false)]
-internal sealed class RequiredMemberAttribute : Attribute
-{
-}
+internal sealed class RequiredMemberAttribute : Attribute;
