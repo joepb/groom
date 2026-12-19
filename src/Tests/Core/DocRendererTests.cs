@@ -2,7 +2,7 @@ using Groom.Core;
 using Xunit;
 using static Groom.Core.Doc;
 
-namespace Groom.Tests;
+namespace Groom.Tests.Core;
 
 public class DocRendererTests
 {

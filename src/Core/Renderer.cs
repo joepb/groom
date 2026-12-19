@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using static Groom.Core.Doc;
 
 namespace Groom.Core;
 
@@ -55,7 +56,7 @@ internal static class Renderer
                             }
                             break;
                         default:
-                            throw new NotImplementedException();
+                            throw new InvalidOperationException($"Mode {mode} is unexpected");
                     }
                     break;
                 case DocHardLine:
@@ -70,7 +71,7 @@ internal static class Renderer
                     }
                     break;
                 default:
-                    throw new NotImplementedException();
+                    throw new InvalidOperationException($"Document element {doc.GetType()} is unexpected");
             }
         }
 

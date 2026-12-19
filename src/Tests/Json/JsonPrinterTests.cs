@@ -5,7 +5,7 @@ using Groom.Core;
 using Groom.Json;
 using Xunit;
 
-namespace Groom.Tests;
+namespace Groom.Tests.Json;
 
 public class JsonPrinterTests
 {

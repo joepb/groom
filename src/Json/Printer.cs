@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Groom.Core;
+using static Groom.Core.Doc;
 
 namespace Groom.Json;
 
@@ -24,7 +25,7 @@ internal sealed class Printer
     {
         return node switch
         {
-            JsonScalar s => Doc.Text(Slice(s.Token)),
+            JsonScalar s => Text(Slice(s.Token)),
             JsonObject o => PrintObject(o),
             JsonArray a => PrintArray(a)
         };
@@ -33,52 +34,52 @@ internal sealed class Printer
     private Doc PrintObject(JsonObject node)
     {
         if (node.Members.Count == 0)
-            return Doc.Text("{}");
+            return Text("{}");
 
-        var body = new List<Doc>([node == _root ? Doc.HardLine : Doc.Line]);
+        var body = new List<Doc>([node == _root ? HardLine : Line]);
         for (int i = 0; i < node.Members.Count; i++)
         {
             if (i > 0)
             {
-                body.Add(Doc.Text(","));
-                body.Add(i >= 4 ? Doc.HardLine : Doc.Line);
+                body.Add(Text(","));
+                body.Add(i >= 4 ? HardLine : Line);
             }
             var (name, value) = node.Members[i];
-            body.Add(Doc.Concat(Doc.Text(Slice(name)), Doc.Text(": "), PrintNode(value)));
+            body.Add(Concat(Text(Slice(name)), Text(": "), PrintNode(value)));
         }
 
-        return Doc.Group(Doc.Concat(
-            Doc.Text("{"),
-            Doc.Indent(Doc.Concat([.. body])),
-            Doc.Line,
-            Doc.Text("}")
+        return Group(Concat(
+            Text("{"),
+            Indent(Concat([.. body])),
+            Line,
+            Text("}")
         ));
     }
 
     private Doc PrintArray(JsonArray node)
     {
         if (node.Items.Count == 0)
-            return Doc.Text("[]");
+            return Text("[]");
 
-        var body = new List<Doc>([node == _root ? Doc.HardLine : Doc.SoftLine]);
+        var body = new List<Doc>([node == _root ? HardLine : SoftLine]);
         for (int i = 0; i < node.Items.Count; i++)
         {
             if (i > 0)
             {
-                body.Add(Doc.Text(","));
-                body.Add(i >= 4 ? Doc.HardLine : Doc.Line);
+                body.Add(Text(","));
+                body.Add(i >= 4 ? HardLine : Line);
             }
             body.Add(PrintNode(node.Items[i]));
         }
 
-        return Doc.Group(Doc.Concat(
-            Doc.Text("["),
-            Doc.Indent(Doc.Concat([.. body])),
-            Doc.SoftLine,
-            Doc.Text("]")
+        return Group(Concat(
+            Text("["),
+            Indent(Concat([.. body])),
+            SoftLine,
+            Text("]")
         ));
     }
 
-    private string Slice(Token token) => _source.Substring(token.Start, token.Length);
+    private string Slice(Token token) => _source.Substring(token.Offset, token.Length);
 
 }

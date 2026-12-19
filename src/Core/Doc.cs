@@ -12,52 +12,52 @@ internal closed class Doc
     public static readonly Doc Line = new DocLine(" ");
     public static readonly Doc SoftLine = new DocLine("");
     public static readonly Doc HardLine = new DocHardLine();
-}
 
-sealed class DocText : Doc
-{
-    public string Value { get; }
-    public DocText(string value)
+    public sealed class DocText : Doc
     {
-        Value = value;
+        public string Value { get; }
+        public DocText(string value)
+        {
+            Value = value;
+        }
     }
-}
 
-sealed class DocConcat : Doc
-{
-    public IReadOnlyList<Doc> Parts { get; }
-    public DocConcat(IEnumerable<Doc> parts)
+    public sealed class DocConcat : Doc
     {
-        Parts = [.. parts];
+        public IReadOnlyList<Doc> Parts { get; }
+        public DocConcat(IEnumerable<Doc> parts)
+        {
+            Parts = [.. parts];
+        }
     }
-}
 
-sealed class DocIndent : Doc
-{
-    public Doc Inner { get; }
-    public DocIndent(Doc inner)
+    public sealed class DocIndent : Doc
     {
-        Inner = inner;
+        public Doc Inner { get; }
+        public DocIndent(Doc inner)
+        {
+            Inner = inner;
+        }
     }
-}
 
-sealed class DocGroup : Doc
-{
-    public Doc Inner { get; }
-    public DocGroup(Doc inner)
+    public sealed class DocGroup : Doc
     {
-        Inner = inner;
+        public Doc Inner { get; }
+        public DocGroup(Doc inner)
+        {
+            Inner = inner;
+        }
     }
-}
 
-sealed class DocHardLine : Doc;
+    public sealed class DocHardLine : Doc;
 
-sealed class DocLine : Doc
-{
-    public string Flat { get; }
-
-    public DocLine(string flat)
+    public sealed class DocLine : Doc
     {
-        Flat = flat;
+        public string Flat { get; }
+
+        public DocLine(string flat)
+        {
+            Flat = flat;
+        }
     }
 }

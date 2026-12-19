@@ -1,9 +1,10 @@
 using System;
 using System.Linq;
+using Groom.Core;
 using Groom.Json;
 using Xunit;
 
-namespace Groom.Tests;
+namespace Groom.Tests.Json;
 
 public class JsonParserTests
 {
@@ -70,7 +71,7 @@ public class JsonParserTests
     [InlineData("{\n  \"a\" : [ 1 ,\n 2 ] ,\r\n \"b\" : { } \n}\n", "{\"a\":[1,2],\"b\":{}}")]
     public void WhitespaceIsIgnored(string source, string expected) => Assert.Equal(expected, Parse(source));
 
-    // Invalid input. TODO: assert the error and its location once there are diagnostics.
+    // Invalid input
 
     [Theory]
     // nothing to parse
@@ -117,7 +118,28 @@ public class JsonParserTests
     [InlineData("\"open")]
     [InlineData("['a']")]
     [InlineData("[1] // comment")]
-    public void InvalidInputIsRejected(string source) => Assert.ThrowsAny<Exception>(() => Parser.Parse(source));
+    public void InvalidInputIsRejected(string source) => Assert.ThrowsAny<PositionedException>(() => Parser.Parse(source));
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("[1", 2)]
+    [InlineData("{\"a\":1", 6)]
+    [InlineData("{\"a\":", 5)]
+    public void AMissingEndIsReportedAtTheEnd(string source, int offset) =>
+        Assert.Equal(offset, Assert.Throws<UnexpectedEndOfFileException>(() => Parser.Parse(source)).Offset);
+
+    [Theory]
+    [InlineData("[1 2]", 3, 1)]
+    [InlineData("[1,]", 3, 1)]
+    [InlineData("{\"a\" 1}", 5, 1)]
+    [InlineData("{} {}", 3, 1)]
+    public void AnUnexpectedTokenIsReportedWhereItIs(string source, int offset, int length)
+    {
+        var error = Assert.Throws<UnexpectedTokenException>(() => Parser.Parse(source));
+
+        Assert.Equal(offset, error.Offset);
+        Assert.Equal(length, error.Length);
+    }
 
     // Nesting
 
@@ -138,11 +160,11 @@ public class JsonParserTests
             string.Concat(Enumerable.Repeat(open, depth)) + value + string.Concat(Enumerable.Repeat(close, depth));
 
         Assert.Equal(Nested(512), Parse(Nested(512)));
-        Assert.ThrowsAny<Exception>(() => Parser.Parse(Nested(513)));
+        Assert.ThrowsAny<PositionedException>(() => Parser.Parse(Nested(513)));
     }
 
     // Deep enough to need a limit, shallow enough not to crash the test run without one.
     [Fact]
     public void ExcessiveNestingIsRejected() =>
-        Assert.ThrowsAny<Exception>(() => Parser.Parse(new string('[', 1000) + new string(']', 1000)));
+        Assert.ThrowsAny<PositionedException>(() => Parser.Parse(new string('[', 1000) + new string(']', 1000)));
 }

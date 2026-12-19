@@ -6,7 +6,7 @@ using Groom.Core;
 using Groom.Json;
 using Xunit;
 
-namespace Groom.Tests;
+namespace Groom.Tests.Json;
 
 // The formatter does not verify its own output, so these tests stand in for that: many generated documents,
 // each checked for unchanged tokens, idempotence and independence of the input's whitespace.

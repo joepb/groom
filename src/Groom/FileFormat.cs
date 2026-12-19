@@ -8,12 +8,12 @@ public sealed class FileFormat
     public static readonly FileFormat Json = new("JSON", new Json.Formatter());
 
     public string Name { get; }
-    public IFormatter Formatter { get; }
+    private readonly IFormatter _formatter;
 
     private FileFormat(string name, IFormatter formatter)
     {
         Name = name;
-        Formatter = formatter;
+        _formatter = formatter;
     }
 
     public static FileFormat? FromFilename(string filename)
@@ -23,6 +23,7 @@ public sealed class FileFormat
             ".json" => Json,
             _ => null
         };
-
     }
+
+    public string Format(string source, FormatOptions options) => _formatter.Format(source, options);
 }

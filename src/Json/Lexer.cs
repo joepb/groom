@@ -13,7 +13,7 @@ internal sealed class Lexer
 
     public string GetValue(Token token)
     {
-        return _src.Substring(token.Start, token.Length);
+        return _src.Substring(token.Offset, token.Length);
     }
 
     public Token Next()
@@ -50,7 +50,7 @@ internal sealed class Lexer
                         4 when Matches("true") => Emit(TokenKind.Boolean, 4),
                         5 when Matches("false") => Emit(TokenKind.Boolean, 5),
                         4 when Matches("null") => Emit(TokenKind.Null, 4),
-                        _ => Emit(TokenKind.Error, len),
+                        _ => throw new InvalidTokenException(_pos, len),
                     };
                 }
             default:
@@ -62,7 +62,7 @@ internal sealed class Lexer
                         or ':' or ',' or '"'
                         or '.' or '+' or '-' or (>= '0' and <= '9')))
                         len++;
-                    return Emit(TokenKind.Error, len);
+                    throw new InvalidTokenException(_pos, len);
                 }
         }
     }
@@ -86,7 +86,7 @@ internal sealed class Lexer
                 case '0' when i == start && Peek(start + 1) is not null and >= '0' and <= '9':
                 case '.' when i == start || exp || dec || Peek(i + 1) is not (>= '0' and <= '9'):
                 case 'e' or 'E' when i == start || exp:
-                    return Emit(TokenKind.Error, len);
+                    throw new InvalidNumberException(_pos, len);
                 case '.':
                     dec = true;
                     break;
@@ -94,11 +94,11 @@ internal sealed class Lexer
                     if (Peek(i + 1) is '+' or '-')
                         i++;
                     if (Peek(i + 1) is not (>= '0' and <= '9'))
-                        return Emit(TokenKind.Error, len);
+                        throw new InvalidNumberException(_pos, len);
                     exp = true;
                     break;
                 case (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'):
-                    return Emit(TokenKind.Error, len);
+                    throw new InvalidNumberException(_pos, len);
             }
         }
         return Emit(TokenKind.Number, len);
@@ -107,44 +107,36 @@ internal sealed class Lexer
     private Token LexString()
     {
         var len = 1;
-        var invalid = false;
         while (true)
         {
             if (_pos + len >= _src.Length)
-                return Emit(TokenKind.Error, len);
+                throw new UnterminatedStringException(_pos, len);
             switch (Peek(len))
             {
-                case '"' when invalid:
-                    return Emit(TokenKind.Error, len + 1);
                 case '"':
                     return Emit(TokenKind.String, len + 1);
                 case '\r' or '\n':
-                    return Emit(TokenKind.Error, len);
+                    throw new UnterminatedStringException(_pos, len);
                 case < (char)0x20:
-                    invalid = true;
-                    break;
+                    throw new InvalidStringCharacterException(_pos, len);
                 case '\\':
                     len++;
                     switch (Peek(len))
                     {
                         case null or '\r' or '\n':
-                            return Emit(TokenKind.Error, len);
+                            throw new UnterminatedStringException(_pos, len);
                         case '"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't':
                             break;
                         case 'u':
                             for (int i = 0; i < 4; i++)
                             {
                                 if (Peek(len + 1) is not (>= '0' and <= '9') and not (>= 'a' and <= 'f') and not (>= 'A' and <= 'F'))
-                                {
-                                    invalid = true;
-                                    break;
-                                }
+                                    throw new InvalidEscapeSequenceException(_pos, len);
                                 len++;
                             }
                             break;
                         default:
-                            invalid = true;
-                            break;
+                            throw new InvalidEscapeSequenceException(_pos, len);
                     }
                     break;
             }

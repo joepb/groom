@@ -2,13 +2,13 @@ namespace Groom.Json;
 
 internal readonly struct Token
 {
-    public Token(TokenKind kind, int start, int length)
+    public Token(TokenKind kind, int offset, int length)
     {
         Kind = kind;
-        Start = start;
+        Offset = offset;
         Length = length;
     }
     public readonly TokenKind Kind;
-    public readonly int Start;
+    public readonly int Offset;
     public readonly int Length;
 }

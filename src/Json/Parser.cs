@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Groom.Core;
 
 namespace Groom.Json;
 
@@ -35,15 +36,15 @@ internal sealed class Parser
             or TokenKind.Boolean => new JsonScalar(token),
             TokenKind.BraceOpen => ParseObject(nesting),
             TokenKind.BracketOpen => ParseArray(nesting),
-            TokenKind.EndOfFile => throw new Exception("Unexpected end of file"),// TODO Diagnostics
-            _ => throw new Exception($"Unexpected {token.Kind} token"),// TODO Diagnostics
+            TokenKind.EndOfFile => throw new UnexpectedEndOfFileException(token),
+            _ => throw new UnexpectedTokenException(token),
         };
     }
 
     private JsonObject ParseObject(int nesting)
     {
         if (nesting++ > MaxNesting)
-            throw new Exception($"Object nesting exceeded the maximum of {MaxNesting} levels deep");
+            throw new NestingOverflowException(_current);
 
         if (_current.Kind == TokenKind.BraceClose)
         {
@@ -68,7 +69,8 @@ internal sealed class Parser
     private JsonArray ParseArray(int nesting)
     {
         if (nesting++ > MaxNesting)
-            throw new Exception($"Object nesting exceeded the maximum of {MaxNesting} levels deep");
+            throw new NestingOverflowException(_current);
+
 
         var items = new List<JsonNode>();
         if (_current.Kind == TokenKind.BracketClose)
@@ -99,7 +101,12 @@ internal sealed class Parser
     private Token Expect(TokenKind kind)
     {
         if (_current.Kind != kind)
-            throw new Exception($"expected {kind}"); // TODO Diagnostics
+        {
+            if (_current.Kind == TokenKind.EndOfFile)
+                throw new UnexpectedEndOfFileException(_current);
+            else
+                throw new UnexpectedTokenException(_current, kind);
+        }
         var token = _current;
         Advance();
         return token;
