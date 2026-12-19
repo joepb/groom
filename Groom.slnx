@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Groom.Cli/Groom.Cli.csproj" />
+    <Project Path="src/Groom.Core/Groom.Core.csproj" />
+    <Project Path="src/Groom.Xml/Groom.Xml.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Groom.Tests/Groom.Tests.csproj" />
+  </Folder>
+</Solution>

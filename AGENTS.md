@@ -44,4 +44,11 @@ Described in `docs/design.md` sections 3 to 5 and 12. If a project or folder men
 
 ## Commands
 
-The solution and build commands do not exist yet. When they do, they are recorded here by whoever creates them. Do not guess commands in the meantime.
+Requires the .NET 11 SDK (pinned in `global.json`).
+
+```sh
+dotnet build
+dotnet test
+```
+
+Warnings fail the build only when `CI=true` (set by GitHub Actions); locally they do not. Run `CI=true dotnet build` to see what CI will see.
