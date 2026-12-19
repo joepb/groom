@@ -121,7 +121,8 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - Dependabot is configured for `nuget` and `github-actions`.
 - CI must not publish anything yet. NuGet publishing will use Trusted Publishing (OIDC) from a release workflow gated by a `release` environment. This is set up later, when there is something to publish.
 - Release tags are `vX.Y.Z`. Versions will come from tags (MinVer or similar).
-- Build: SDK .NET 11, pinned in `global.json`. Libraries target `netstandard2.0`; the CLI and tests target `net11.0`. Nullable reference types are on everywhere. Packages use central package management (`Directory.Packages.props`). Tests use xUnit v3 on Microsoft.Testing.Platform.
+- Layout: the solution and all projects, tests included, live under `src/`. Docs and repository files stay in the root.
+- Build: SDK .NET 11, pinned in `global.json`. Libraries target `netstandard2.0`; the CLI and tests target `net11.0`. Nullable reference types are on everywhere. Packages use central package management (`src/Directory.Packages.props`). Tests use xUnit v3 on Microsoft.Testing.Platform.
 - Warnings never fail local builds. They fail CI: `Directory.Build.props` sets `TreatWarningsAsErrors`, `ContinuousIntegrationBuild` and `Deterministic` only when `CI` is `true`.
 - CI runs on Ubuntu only for now. Windows is added when fixtures exist.
 - `.gitattributes` must keep fixtures byte-exact: `* text=auto eol=lf`, and test fixture directories marked so Git never rewrites their line endings. Tests covering CRLF carry their CRLF explicitly.

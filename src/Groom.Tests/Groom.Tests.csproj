@@ -12,8 +12,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Groom.Core\Groom.Core.csproj" />
-    <ProjectReference Include="..\..\src\Groom.Xml\Groom.Xml.csproj" />
+    <ProjectReference Include="..\Groom.Core\Groom.Core.csproj" />
+    <ProjectReference Include="..\Groom.Xml\Groom.Xml.csproj" />
   </ItemGroup>
 
 </Project>

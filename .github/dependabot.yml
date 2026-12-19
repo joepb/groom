@@ -9,7 +9,7 @@ updates:
       include: scope
 
   - package-ecosystem: nuget
-    directory: /
+    directory: /src
     schedule:
       interval: weekly
     commit-message:

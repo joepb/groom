@@ -46,7 +46,10 @@ Described in `docs/design.md` sections 3 to 5 and 12. If a project or folder men
 
 Requires the .NET 11 SDK (pinned in `global.json`).
 
+Run from the `src/` folder, where the solution (`Groom.slnx`) and all projects live:
+
 ```sh
+cd src
 dotnet build
 dotnet test
 ```

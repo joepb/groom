@@ -38,7 +38,10 @@ All commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 
 You need the .NET 11 SDK (see `global.json`).
 
+Run from the `src/` folder, where the solution (`Groom.slnx`) and all projects live:
+
 ```sh
+cd src
 dotnet build
 dotnet test
 ```
