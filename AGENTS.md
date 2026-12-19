@@ -8,7 +8,7 @@ Read `docs/design.md` before making any change. It records the decisions behind 
 
 ## What this project is
 
-Groom is an opinionated, authoritative source formatter. Output depends only on the syntax tree plus a short list of allowed input facts, never on how the input happened to be laid out. First target is C#; XML is the first vertical slice.
+Groom is an opinionated, authoritative source formatter. Output depends only on the syntax tree plus a short list of allowed input facts, never on how the input happened to be laid out. First target is C#; JSON is the first vertical slice, XML the second.
 
 ## Do not invent
 

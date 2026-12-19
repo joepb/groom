@@ -4,7 +4,7 @@ This is the source of truth for the decisions made so far. If code, README or an
 
 ## 1. What Groom is
 
-An opinionated, authoritative source formatter, in the spirit of `gofmt`, `rustfmt` (`cargo fmt`) and Prettier. The first real target is C#. XML comes first as a small vertical slice. Other languages may follow later, but the project is not committed to becoming a general Prettier replacement.
+An opinionated, authoritative source formatter, in the spirit of `gofmt`, `rustfmt` (`cargo fmt`) and Prettier. The first real target is C#. JSON comes first as a small vertical slice, XML second. Other languages may follow later, but the project is not committed to becoming a general Prettier replacement.
 
 The defining rule: **the output is a pure function of the syntax tree plus a short, explicit list of input facts.** Adding or removing whitespace in the input must not change the output, except through those allowed facts.
 
@@ -16,7 +16,7 @@ Allowed input facts (C#):
 
 Everything else, including where the author put line breaks, is ignored. For example `[a,b,\nc,d]`, `[a,b,c,d]` and `[a,b,c,d\n]` all format identically.
 
-(Allowed facts for XML are **Open**; see section 8.)
+(Allowed facts for JSON and XML are **Open**; see section 8.)
 
 ## 2. Why this exists
 
@@ -82,7 +82,15 @@ Unknown node kinds (if Roslyn were ever used in a generator host) would be print
 
 The parser is hand-written. Generating the AST node types and visitors from a compact description is a reasonable later dogfooding project, using Groom's fragment API on the output.
 
-## 8. XML (first vertical slice)
+## 8. JSON and XML (vertical slices)
+
+### JSON (first)
+
+Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI, perturbation test) on the smallest useful language. Its spec is tiny, and .NET projects carry `appsettings.json` and similar files.
+
+Starting scope: JSON as in RFC 8259. Whether to accept comments and trailing commas (which .NET configuration files allow) is **Open**, as are the allowed input facts and the layout rules. Ask the maintainer, and write the rules with examples before the printer is implemented.
+
+### XML (second)
 
 Purpose: exercise the whole pipeline (parse, document, render, verify, CLI, perturbation test) on a small language, and format `.csproj`, `.props` and `.DotSettings` files, which live in the same repos.
 
@@ -133,11 +141,12 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 
 - **M0 Scaffold:** solution and projects (`Groom.Core`, `Groom.Xml`, `Groom.Cli`, `Groom.Tests`), build and test CI, `.gitattributes`, `.editorconfig`, empty `.git-blame-ignore-revs`. Nothing is published.
 - **M1 Verification harness:** idempotence test, token-stream check, perturbation test, snapshot tests, benchmark project skeleton.
-- **M2 XML vertical slice:** lexer, parser, printer, CLI with `--check` and stdin, on the harness. XML rules written with examples first.
-- **M3 C# parser spike:** lexer and subset parser, differential test against Roslyn on a corpus, report the numbers, decide.
-- **M4 C# printing:** constructs in batches, each batch starting with rules and examples; fragment API.
-- **M5 Ordering:** `using` and member ordering pass.
-- **M6 Packaging:** `dotnet tool`, self-contained binaries, NuGet Trusted Publishing, orchestrator integration docs.
+- **M2 JSON vertical slice:** lexer, parser, printer, CLI with `--check` and stdin, on the harness. JSON rules written with examples first.
+- **M3 XML vertical slice:** the same for XML. XML rules written with examples first.
+- **M4 C# parser spike:** lexer and subset parser, differential test against Roslyn on a corpus, report the numbers, decide.
+- **M5 C# printing:** constructs in batches, each batch starting with rules and examples; fragment API.
+- **M6 Ordering:** `using` and member ordering pass.
+- **M7 Packaging:** `dotnet tool`, self-contained binaries, NuGet Trusted Publishing, orchestrator integration docs.
 - **Later:** editor daemon, `groom spec`, other languages, source-generator dogfooding.
 
 ## 13. Reference points

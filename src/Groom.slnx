@@ -1,6 +1,8 @@
 <Solution>
   <Project Path="Cli/Cli.csproj" />
   <Project Path="Core/Core.csproj" />
+  <Project Path="Groom/Groom.csproj" />
+  <Project Path="Json/Json.csproj" />
   <Project Path="Tests/Tests.csproj" />
   <Project Path="Xml/Xml.csproj" />
 </Solution>

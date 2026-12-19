@@ -6,7 +6,7 @@ An opinionated, authoritative source formatter.
 
 Groom is built around one rule: the output depends on the structure of your code, not on how you happened to lay it out. Add or remove whitespace in the input and the output stays the same. The only layout choice left to you is blank lines between statements inside method bodies (at most one is kept).
 
-The first target is C#. XML is the first small language used to build and test the pipeline, and it is also useful for project files such as `.csproj`.
+The first target is C#. JSON and XML are the first small languages used to build and test the pipeline. XML is also useful for project files such as `.csproj`.
 
 ## Goals
 
