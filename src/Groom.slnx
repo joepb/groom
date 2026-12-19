@@ -1,6 +1,6 @@
 <Solution>
-  <Project Path="Groom.Cli/Groom.Cli.csproj" />
-  <Project Path="Groom.Core/Groom.Core.csproj" />
-  <Project Path="Groom.Tests/Groom.Tests.csproj" />
-  <Project Path="Groom.Xml/Groom.Xml.csproj" />
+  <Project Path="Cli/Cli.csproj" />
+  <Project Path="Core/Core.csproj" />
+  <Project Path="Tests/Tests.csproj" />
+  <Project Path="Xml/Xml.csproj" />
 </Solution>

@@ -1,5 +1,11 @@
 <Project>
 
+  <!-- Folders and project files are named without the prefix: Core/Core.csproj builds Groom.Core. -->
+  <PropertyGroup>
+    <AssemblyName>Groom.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+  </PropertyGroup>
+
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

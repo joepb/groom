@@ -4,12 +4,11 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>groom</AssemblyName>
-    <RootNamespace>Groom.Cli</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Groom.Core\Groom.Core.csproj" />
-    <ProjectReference Include="..\Groom.Xml\Groom.Xml.csproj" />
+    <ProjectReference Include="..\Core\Core.csproj" />
+    <ProjectReference Include="..\Xml\Xml.csproj" />
   </ItemGroup>
 
 </Project>
