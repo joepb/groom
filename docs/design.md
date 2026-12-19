@@ -1,0 +1,143 @@
+# Groom: design and handover
+
+This is the source of truth for the decisions made so far. If code, README or any other file disagrees with this document, this document wins until it is changed on purpose. Where something is marked **Open**, it has not been decided: ask the maintainer instead of choosing.
+
+## 1. What Groom is
+
+An opinionated, authoritative source formatter, in the spirit of `gofmt`, `rustfmt` (`cargo fmt`) and Prettier. The first real target is C#. XML comes first as a small vertical slice. Other languages may follow later, but the project is not committed to becoming a general Prettier replacement.
+
+The defining rule: **the output is a pure function of the syntax tree plus a short, explicit list of input facts.** Adding or removing whitespace in the input must not change the output, except through those allowed facts.
+
+Allowed input facts (C#):
+- Comments, and their position relative to tokens.
+- Preprocessor directives.
+- The contents of string, character and raw-string literals.
+- Whether there is a blank line between two statements inside a method body (at most one is kept; more collapse to one; leading and trailing blank lines in a block are removed).
+
+Everything else, including where the author put line breaks, is ignored. For example `[a,b,\nc,d]`, `[a,b,c,d]` and `[a,b,c,d\n]` all format identically.
+
+(Allowed facts for XML are **Open**; see section 8.)
+
+## 2. Why this exists
+
+- CSharpier is close to what we want, and the maintainer agrees with most of its choices, but it lets some input line breaks decide layout (for example a collection breaks or collapses depending on where the closing bracket was). Groom removes that.
+- Source generators usually build code by string concatenation. A formatter that can be called from inside a generator, on fragments, with no dependencies, lets generator authors "write it any ugly way" and get readable output. We found no formatter that works as a drop-in inside generators. Existing helper libraries only handle indentation.
+- Goal for workflows: one command fixes a whole repo, usable as a pre-commit hook and a CI check, so reviews are about semantics only.
+
+Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit already run many formatters. Groom should be easy to run under them (stdin to stdout, `--check`, stable exit codes) and should not compete with them.
+
+## 3. Hard constraints
+
+1. **Layout never reads source line breaks.** The printer receives a layout-free document built from the syntax tree and the allowed facts. This is enforced by structure, not discipline: nothing in the printing code can see source positions of whitespace.
+2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line.
+3. **Core libraries target `netstandard2.0` and have no package dependencies.** This is so they can run inside Roslyn source generators. Needed polyfill types (for example `IsExternalInit`) are internal files in the library, not a package. Do not add `System.Memory`, `System.Text.Json` or similar to the core without asking. If spans are wanted for speed, benchmark first and ask.
+4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
+5. **One public entry point.** `Formatter.Format(text, options)` is the single way in. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
+6. **Language-agnostic parts are separate from language parts.** Document model, renderer, verification and options live in `Groom.Core`. Each language lives in its own assembly that depends on `Groom.Core`. Do not build a plugin framework or language abstraction layer until a second language needs one.
+7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
+8. **The spec lives in the code.** Each style rule is a named unit with an ID, a one-line description and input to expected-output examples. Tests run every example, and also run it through the idempotence and perturbation checks. A readable style guide is generated from the same rules (`groom spec`, later). The exact way to attach examples (attributes next to the rule, or example files linked by rule ID) is **Open**; try attributes first on the first few rules and see how it reads.
+
+## 4. Pipeline
+
+```
+source text
+  -> Parse          (language parser -> syntax tree)
+  -> Extract facts  (comments, directives, allowed blank lines; discard all other layout)
+  -> Build document (one printer per node kind -> layout-free Doc tree)
+  -> Order members  (C# only: usings, type members; works on the tree before printing)
+  -> Render         (Doc -> text at the configured width)
+  -> Verify         (token-stream check, then format again and compare)
+```
+
+Code layout: one file per stage, named for what it does, in this order. One printer file per construct family. The Doc type is small and closed (text, line, group, indent and a few more). The renderer is one self-contained file.
+
+## 5. Verification (built before the printers)
+
+- **Token-stream check:** after formatting, the sequence of non-trivia tokens must equal the input's. Formatting may only change whitespace, comment placement and explicitly allowed ordering. This works without a second parser and is the safety net against a misparse.
+- **Idempotence:** formatting the output again changes nothing.
+- **Perturbation test:** take a corpus, randomly insert and remove line breaks and spaces at token boundaries outside comments, strings, directives and the allowed blank lines, format both versions, and require identical output. This is the permanent test for "add or remove any whitespace and the output is identical". Every rule must pass it.
+- **Benchmarks:** a benchmark suite exists from the start. Formatting cost matters inside the compiler (one source generator author reported most of its time going to Roslyn's `NormalizeWhitespace`).
+
+## 6. Fragments (for generators)
+
+`Formatter.FormatFragment(code, kind, baseIndent, options)`:
+- `kind` is required (members, statements, expression, type body). Do not guess from the text; parsing depends on context.
+- A fragment must have balanced brackets: it never contains more closing than opening brackets, so indentation never goes below the base. The lexer checks this first (ignoring strings, characters, comments and inactive `#if` branches) and returns a clear error otherwise.
+- Every output line is indented at least `baseIndent`; the starting indentation counts toward the line width.
+- A generator that emits `namespace X {` and `}` in separate pieces should format the assembled file, not the pieces.
+- Invalid code returns an error with a location, it does not throw.
+
+## 7. Parser decision for C#
+
+**Open, leaning towards our own hand-written recursive-descent parser** (no Roslyn dependency), because:
+- Roslyn as a dependency inside a source generator is awkward: the host's Roslyn version is what actually runs, and the core cannot reference one that is both old enough to load everywhere and new enough to know the latest syntax.
+- A tree designed for formatting attaches comments and trivia the way the printer wants, and fragments are natural.
+- Third-party C# grammars for other formatters have historically stalled behind the language.
+
+Risks: C# is hard to parse (generics vs comparison, casts vs parentheses, lambdas, contextual keywords, interpolated and raw strings, query expressions, preprocessor branches), and it gains syntax every year.
+
+Mitigation: a **time-boxed spike** before committing. Build the lexer and a parser for a subset, run it against a large corpus with a differential test against Roslyn (Roslyn is a test-only oracle, not a product dependency), and measure how many files parse identically. Decide from the data.
+
+Unknown node kinds (if Roslyn were ever used in a generator host) would be printed verbatim with indentation adjusted, with a strict mode that fails instead.
+
+The parser is hand-written. Generating the AST node types and visitors from a compact description is a reasonable later dogfooding project, using Groom's fragment API on the output.
+
+## 8. XML (first vertical slice)
+
+Purpose: exercise the whole pipeline (parse, document, render, verify, CLI, perturbation test) on a small language, and format `.csproj`, `.props` and `.DotSettings` files, which live in the same repos.
+
+Starting scope: strictly well-formed XML. Elements with only element children (and whitespace) are whitespace-insensitive and fully re-laid-out. Text nodes and CDATA are preserved. `xml:space` is respected. Comments, processing instructions and DOCTYPE are preserved. Exact rules (attribute wrapping, empty-element form, blank lines between elements) are **Open** and must be written as rules with examples before the printer is implemented. Ask the maintainer.
+
+Mixed content (text between elements) is where whitespace can be significant; the first version should leave such content untouched rather than guess.
+
+## 9. C# style baseline
+
+Baseline: Allman braces, 4-space indent, about 120 columns. Starting point is CSharpier's choices, which the maintainer mostly agrees with; Groom differs where CSharpier lets the input decide.
+
+Rules agreed so far:
+- `LAYOUT-001` Width decides everything (see section 3.2).
+- `LAYOUT-002` When a collection or initializer breaks, each element ends with a comma, including the last. Argument and parameter lists never do.
+- `BLANK-001` Inside bodies, zero or one blank line between statements is preserved; more collapse to one; leading and trailing blank lines in a block are removed. This is the only input-dependent rule.
+- `BLANK-002` Between members: exactly one blank line, except consecutive single-line fields or auto-properties without attributes or doc comments, which stay together with none.
+- Object initializers: width only, like collections. (Assumption made by the assistant on behalf of the maintainer, not confirmed. Raise it again if it looks wrong in practice.)
+
+Not yet decided (next batches): braces, member chains, lambdas, arguments and parameters, attributes, expression-bodied members, comments, preprocessor directives, using and member ordering.
+
+Member and `using` ordering is a separate pass that works on the tree before printing and will read rules related to the maintainer's Type Members Layout preferences. Details are **Open**.
+
+## 10. CLI contract
+
+- `groom` takes files, directories or globs; `--check` reports without writing and exits non-zero if anything would change; stdin to stdout mode for editors and orchestrators; stable exit codes.
+- Must work as a formatter under dprint (process plugin), treefmt and pre-commit.
+- Later: a daemon or language-server mode for edit-time formatting. A Roslyn analyzer or code fix is the wrong tool for a whole-file formatter.
+- Distribution (later): a `dotnet tool` for current SDKs, plus self-contained single-file binaries for older projects and machines without the runtime.
+
+## 11. Repository and process
+
+- Public GitHub repository, MIT license, solo maintainer for now.
+- `main` is protected by a ruleset: pull requests required (0 approvals), no force pushes, no deletions, linear history. Required status checks are added after the first CI run.
+- Squash merge only. Head branches are deleted after merge.
+- Actions: read-only default token, workflows declare `permissions: contents: read` and widen per job only when needed, third-party actions pinned to full commit SHAs, never use `pull_request_target`, no self-hosted runners.
+- Dependabot is configured for `nuget` and `github-actions`.
+- CI must not publish anything yet. NuGet publishing will use Trusted Publishing (OIDC) from a release workflow gated by a `release` environment. This is set up later, when there is something to publish.
+- Release tags are `vX.Y.Z`. Versions will come from tags (MinVer or similar).
+- `.gitattributes` must keep fixtures byte-exact: `* text=auto eol=lf`, and test fixture directories marked so Git never rewrites their line endings. Tests covering CRLF carry their CRLF explicitly.
+- `.git-blame-ignore-revs` exists (empty for now) for later bulk reformat commits.
+- When Groom can format files, CI runs it in check mode on its own repository.
+
+## 12. Milestones
+
+- **M0 Scaffold:** solution and projects (`Groom.Core`, `Groom.Xml`, `Groom.Cli`, `Groom.Tests`), build and test CI, `.gitattributes`, `.editorconfig`, empty `.git-blame-ignore-revs`. Nothing is published.
+- **M1 Verification harness:** idempotence test, token-stream check, perturbation test, snapshot tests, benchmark project skeleton.
+- **M2 XML vertical slice:** lexer, parser, printer, CLI with `--check` and stdin, on the harness. XML rules written with examples first.
+- **M3 C# parser spike:** lexer and subset parser, differential test against Roslyn on a corpus, report the numbers, decide.
+- **M4 C# printing:** constructs in batches, each batch starting with rules and examples; fragment API.
+- **M5 Ordering:** `using` and member ordering pass.
+- **M6 Packaging:** `dotnet tool`, self-contained binaries, NuGet Trusted Publishing, orchestrator integration docs.
+- **Later:** editor daemon, `groom spec`, other languages, source-generator dogfooding.
+
+## 13. Reference points
+
+- CSharpier (MIT) is a useful reference for layout choices and a source of test inputs; keep its copyright notice with anything copied.
+- Prettier's Doc model is the design reference for the document IR and printer.
+- rustfmt is the reference for the user experience: one command, `--check` for CI, minimal configuration, a pinned style edition.

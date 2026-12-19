@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+# C# source: better hunk headers in diffs
+*.cs   text diff=csharp
+*.csx  text diff=csharp
+
+# Project and solution files
+*.csproj text
+*.props  text
+*.targets text
+*.slnx   text
+*.editorconfig text
+
+# Compiled output and packages
+*.dll   binary
+*.exe   binary
+*.pdb   binary
+*.nupkg binary
