@@ -29,7 +29,7 @@ Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit a
 ## 3. Hard constraints
 
 1. **Layout never reads source line breaks.** The printer receives a layout-free document built from the syntax tree and the allowed facts. This is enforced by structure, not discipline: nothing in the printing code can see source positions of whitespace.
-2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line.
+2. **Width decides.** A group prints flat if it fits in the remaining width (counting the starting indentation); otherwise it breaks, and when a list breaks every element goes on its own line. A language rule may also force a break based on the syntax tree, such as a maximum number of items on one line.
 3. **Core libraries target `netstandard2.0` and have no package dependencies.** This is so they can run inside Roslyn source generators. Needed polyfill types (for example `IsExternalInit`) are internal files in the library, not a package. Do not add `System.Memory`, `System.Text.Json` or similar to the core without asking. If spans are wanted for speed, benchmark first and ask.
 4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
 5. **One public entry point.** `Formatter.Format(text, options)` is the single way in. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
@@ -66,6 +66,7 @@ Code layout: one file per stage, named for what it does, in this order. One prin
 - Every output line is indented at least `baseIndent`; the starting indentation counts toward the line width.
 - A generator that emits `namespace X {` and `}` in separate pieces should format the assembled file, not the pieces.
 - Invalid code returns an error with a location, it does not throw.
+- **Open:** whether the outermost container of a fragment is forced to expand, as a document root is (`JSON-003`). A fragment may be inserted into a larger file. The caller has to say; the printer cannot tell from the tree. What a JSON fragment is has not been decided either.
 
 ## 7. Parser decision for C#
 
@@ -88,7 +89,53 @@ The parser is hand-written. Generating the AST node types and visitors from a co
 
 Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI, perturbation test) on the smallest useful language. Its spec is tiny, and .NET projects carry `appsettings.json` and similar files.
 
-Starting scope: JSON as in RFC 8259. Whether to accept comments and trailing commas (which .NET configuration files allow) is **Open**, as are the allowed input facts and the layout rules. Ask the maintainer, and write the rules with examples before the printer is implemented.
+Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. There are no allowed input facts.
+
+Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use an indent of 4.
+
+- `JSON-001` An object or array below the root stays on one line if it has at most 4 direct items and fits the width.
+
+  ```json
+  [
+      { "a": 1 },
+      { "b": [1, 2, 3, 4] }
+  ]
+  ```
+
+- `JSON-002` With 5 or more items, every item goes on its own line, and so every enclosing object or array breaks too.
+
+  ```json
+  [
+      [
+          1,
+          2,
+          3,
+          4,
+          5
+      ]
+  ]
+  ```
+
+- `JSON-003` A non-empty root object or array is always expanded.
+
+  ```json
+  {
+      "Logging": { "Level": "Debug" }
+  }
+  ```
+
+- `JSON-004` Objects have spaces inside their braces, arrays have none inside their brackets, and empty ones are `{}` and `[]`.
+
+  ```json
+  {
+      "a": [1, { "b": 2 }],
+      "c": {},
+      "d": []
+  }
+  ```
+
+- `JSON-005` Blank lines are removed.
+- `JSON-006` Strings, numbers and literals are printed exactly as written. Number cleanup may be considered later.
 
 ### XML (second)
 
