@@ -313,6 +313,100 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal((0, "", ""), Run(["--check", "a.json"]));
     }
 
+    private const string Source = "{\"a\":[1,2]}";
+
+    [Fact]
+    public void EditorConfigSetsTheOptions()
+    {
+        Add(".editorconfig", "root = true\n[*]\nindent_style = tab\nend_of_line = crlf\ninsert_final_newline = false\n");
+        Add("a.json", Source);
+
+        Assert.Equal("{\r\n\t\"a\": [1, 2]\r\n}", Run(["a.json"]).Output);
+    }
+
+    [Fact]
+    public void MaxLineLengthIsFollowed()
+    {
+        Add(".editorconfig", "root = true\n[*]\nmax_line_length = 10\n");
+        Add("a.json", Source);
+
+        Assert.Equal("{\n    \"a\": [\n        1,\n        2\n    ]\n}\n", Run(["a.json"]).Output);
+    }
+
+    [Fact]
+    public void CloserFilesAndLaterSectionsWinPerKey()
+    {
+        Add(".editorconfig", "root = true\n[*]\nindent_size = 8\nend_of_line = crlf\n");
+        Add("sub/.editorconfig", "[*]\nindent_size = 3\n[*.{json,yml}]\nindent_size = 2\n[*.cs]\nindent_size = 1\n");
+        Add("sub/a.json", Ugly);
+
+        Assert.Equal("{\r\n  \"a\": 1\r\n}\r\n", Run(["sub/a.json"]).Output);
+    }
+
+    [Fact]
+    public void NothingAboveARootFileCounts()
+    {
+        Add(".editorconfig", "[*]\nindent_size = 8\n");
+        Add("sub/.editorconfig", "root = true\n");
+        Add("sub/a.json", Ugly);
+
+        Assert.Equal(Pretty, Run(["sub/a.json"]).Output);
+    }
+
+    [Theory]
+    [InlineData("indent_style = tab\ntab_width = 8\nindent_size = 2", 8)]
+    [InlineData("indent_size = tab\ntab_width = 3", 3)]
+    [InlineData("indent_size = 2\ntab_width = 8", 2)]
+    [InlineData("indent_size = 2\nindent_size = unset", 4)]
+    public void IndentSizeAndTabWidthAreCombined(string settings, int width)
+    {
+        // The width of a level decides whether the array still fits.
+        Add(".editorconfig", $"root = true\n[*]\nmax_line_length = {width + 11}\n{settings}\n");
+        Add("fits.json", Source);
+        Add("narrow/.editorconfig", $"[*]\nmax_line_length = {width + 10}\n");
+        Add("narrow/breaks.json", Source);
+
+        Assert.Contains("[1, 2]", Run(["fits.json"]).Output);
+        Assert.DoesNotContain("[1, 2]", Run(["narrow/breaks.json"]).Output);
+    }
+
+    [Fact]
+    public void AnUnusableValueIsWarnedAboutOnceAndTheDefaultUsed()
+    {
+        Add(".editorconfig", "root = true\n[*]\nindent_size = banana\n");
+        Add("a.json", Ugly);
+        Add("b.json", Pretty);
+
+        var (exitCode, output, error) = Run(["--check", "."]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("a.json\n", output);
+        Assert.Equal(
+            $"{FullPath(".editorconfig")}:3: warning: unusable value 'banana' for indent_size; using the default.",
+            error.TrimEnd());
+    }
+
+    [Fact]
+    public void AWarningStaysOutOfPrintedContent()
+    {
+        Add(".editorconfig", "root = true\n[*]\nindent_size = banana\n");
+        Add("a.json", Ugly);
+
+        var (exitCode, output, error) = Run(["a.json"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(Pretty, output);
+        Assert.Contains("banana", error);
+    }
+
+    [Fact]
+    public void StdinTakesTheSettingsOfTheWorkingDirectory()
+    {
+        Add(".editorconfig", "root = true\n[*.json]\nindent_size = 2\n");
+
+        Assert.Equal("{\n  \"a\": 1\n}\n", Run(["--format", "json"], Encoding.UTF8.GetBytes(Ugly)).Output);
+    }
+
     [Fact]
     public void ByteOrderMarkIsKept()
     {

@@ -185,7 +185,7 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - No color for now.
 - Libraries: `System.CommandLine` and `Microsoft.Extensions.FileSystemGlobbing`.
 - Must work as a formatter under dprint (process plugin), treefmt and pre-commit. `--stdin-filepath` may be added if an integration needs a file name for stdin.
-- Configuration (not in the first version, which uses built-in defaults): `.editorconfig`, searched in the file's folder and its parents until `root = true`, closer files winning per key. Custom keys cover what `.editorconfig` lacks, such as the style edition.
+- Configuration comes from `.editorconfig`, searched in the file's folder and its parents until `root = true`, closer files and later sections winning per key. The keys read are `indent_style`, `indent_size`, `tab_width`, `max_line_length` (`off` for no limit), `end_of_line`, `insert_final_newline` and `trim_trailing_whitespace`. A key that is not set keeps Groom's default, the same for every language. A value Groom cannot use is warned about and the default used; the warning goes to stderr and does not change the exit code. Stdin gets the settings of a file of its language in the current directory. Custom keys will cover what `.editorconfig` lacks, such as the style edition. Library calls do not read it.
 - Later: a daemon or language-server mode for edit-time formatting. A Roslyn analyzer or code fix is the wrong tool for a whole-file formatter.
 - Distribution (later): a `dotnet tool` (`Groom.Cli`) for current SDKs, plus self-contained single-file binaries for older projects and machines without the runtime.
 
