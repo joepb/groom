@@ -16,12 +16,15 @@ internal static class CliApp
         var format = new Option<string>("--format") { Description = "Language to use. Required for stdin." };
         format.AcceptOnlyFromAmong("json");
 
-        // Without this a mistyped option is taken for a path, and the rest of the command still runs.
+        // System.CommandLine takes a mistyped option for a path, and the rest of the command would still run.
+        // By convention everything after -- is a path, whatever it looks like.
+        var separator = Array.IndexOf(args, "--");
+        var literal = separator < 0 ? 0 : args.Length - separator - 1;
         paths.Validators.Add(result =>
         {
-            foreach (var token in result.Tokens)
+            foreach (var token in result.Tokens.SkipLast(literal))
             {
-                if (token.Value.StartsWith('-') && !File.Exists(Path.GetFullPath(token.Value, context.WorkingDirectory)))
+                if (token.Value.StartsWith('-'))
                 {
                     result.AddError($"Unknown option '{token.Value}'.");
                 }

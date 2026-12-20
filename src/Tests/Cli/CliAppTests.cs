@@ -179,6 +179,27 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(Ugly, Content("a.json"));
     }
 
+    [Theory]
+    [InlineData("--fix", "--", "-a.json")]
+    [InlineData("--fix", "--", "-*.json")]
+    [InlineData("--fix", "./-a.json")]
+    public void FilesThatLookLikeOptionsCanBeNamed(params string[] args)
+    {
+        Add("-a.json", Ugly);
+
+        Assert.Equal(0, Run(args).ExitCode);
+        Assert.Equal(Pretty, Content("-a.json"));
+    }
+
+    [Fact]
+    public void ExistingFileThatLooksLikeAnOptionNeedsTheSeparator()
+    {
+        Add("-a.json", Ugly);
+
+        Assert.Equal(2, Run(["--fix", "-a.json"]).ExitCode);
+        Assert.Equal(Ugly, Content("-a.json"));
+    }
+
     [Fact]
     public void HelpIsPrinted()
     {
