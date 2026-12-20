@@ -174,7 +174,9 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - `groom` without arguments prints the help and exits with 2.
 - Anything starting with `-` is an option, and an unknown one is an error. After `--`, everything is a path.
 - The language comes from the file name, or from `--format`. `--format` also applies to named files, but not to directories or globs. Stdin requires `--format`.
-- Directories and globs pick up supported files only, and skip symbolic links. A directory also skips the folders `.git`, `bin`, `obj` and `node_modules`; a glob searches every folder it matches. A file named explicitly is always processed. Respecting `.gitignore` and a `.groomignore` comes later.
+- Directories and globs pick up supported files only, and skip symbolic links and `.git`.
+- Directories and globs leave out what `.gitignore` and `.groomignore` exclude, also when the directory itself is named. A file named explicitly is always processed. There is no built-in list of skipped folders.
+- Both files use `.gitignore` syntax and are read from the file's folder and its parents, up to the repository root. Outside a repository the search stops at the current directory. Closer files win, and any `.groomignore` outranks every `.gitignore`, so a `!` line there brings files back. As in Git, a file cannot be brought back while its folder is excluded.
 - Exit codes: 0 success, 1 `--check` found changes, 2 error. A file that fails is reported, the others are still processed.
 - Files are read as UTF-8. A byte order mark is kept.
 - No color for now.
