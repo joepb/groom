@@ -18,4 +18,8 @@ public sealed record FormatOptions
     public required EndOfLine EndOfLine { get; init; }
     public required bool FinalNewLine { get; init; }
     public required bool TrimTrailingWhitespace { get; init; }
+
+    // Settles Auto with the first line ending the language's parser came across, if any.
+    internal FormatOptions Resolve(EndOfLine? firstInSource) =>
+        EndOfLine == EndOfLine.Auto ? this with { EndOfLine = firstInSource ?? EndOfLine.Lf } : this;
 }

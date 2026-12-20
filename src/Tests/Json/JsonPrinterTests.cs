@@ -11,7 +11,7 @@ public class JsonPrinterTests
 {
     private static string Format(string source, int lineWidth = 120)
     {
-        var doc = Printer.Print(Parser.Parse(source), source);
+        var doc = Printer.Print(Parser.Parse(source).Root, source);
 
         return Renderer.Render(doc, new FormatOptions
         {
