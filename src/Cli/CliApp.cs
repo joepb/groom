@@ -16,7 +16,7 @@ internal static class CliApp
         var check = new Option<bool>("--check") { Description = "List files that would change; write nothing." };
         var fix = new Option<bool>("--fix") { Description = "Rewrite files in place." };
         var format = new Option<string>("--format") { Description = "Language to use. Required for stdin." };
-        format.AcceptOnlyFromAmong("json");
+        format.AcceptOnlyFromAmong([.. FileFormat.All.Select(known => known.Name.ToLowerInvariant())]);
         var noEditorConfig = new Option<bool>("--no-editorconfig")
         {
             Description = "Use Groom's defaults; read no .editorconfig.",
@@ -51,6 +51,12 @@ internal static class CliApp
         {
             paths, check, fix, format, noEditorConfig, noGitIgnore, force, verbose, showUnknown,
         };
+        var init = new Command("init", "Write an .editorconfig with Groom's defaults in the current folder.");
+        init.SetAction(_ => args.Length == 1
+            ? Init.Run(context)
+            : UsageError(context, "init takes no options or paths."));
+        root.Add(init);
+
         var helpOption = root.Options.OfType<HelpOption>().Single();
         helpOption.Action = new TitledHelp((HelpAction)helpOption.Action!);
         root.SetAction(result => Execute(
@@ -80,7 +86,8 @@ internal static class CliApp
         return bare || parsed.Errors.Count > 0 ? ExitCode.Error : exitCode;
     }
 
-    private static FileFormat? ToFileFormat(string? name) => name is null ? null : FileFormat.Json;
+    private static FileFormat? ToFileFormat(string? name) =>
+        FileFormat.All.FirstOrDefault(format => string.Equals(format.Name, name, StringComparison.OrdinalIgnoreCase));
 
     private static int Execute(Request request, CliContext context)
     {
@@ -237,7 +244,7 @@ internal static class CliApp
 
             // Stdin takes the settings a file of this language would get in the working directory.
             var options = OptionsSource(request, context)(
-                Path.Combine(context.WorkingDirectory, $"stdin.{request.Format.Name.ToLowerInvariant()}"),
+                Path.Combine(context.WorkingDirectory, $"stdin{request.Format.Extensions[0]}"),
                 request.Format);
             if (!TryFormat(source.Text, request.Format, options, name, context, out var formatted))
             {

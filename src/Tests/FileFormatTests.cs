@@ -32,6 +32,17 @@ public class FileFormatTests
         Assert.Equal($"[{newLine}  1{newLine}]{newLine}", FileFormat.Json.Format(source));
 
     [Fact]
+    public void EveryFormatIsDetectedByEachOfItsExtensions()
+    {
+        Assert.Contains(FileFormat.Json, FileFormat.All);
+        foreach (var format in FileFormat.All)
+        {
+            Assert.NotEmpty(format.Extensions);
+            Assert.All(format.Extensions, extension => Assert.Same(format, FileFormat.FromFilename("a" + extension)));
+        }
+    }
+
+    [Fact]
     public void JsonDefaultsToAnIndentOfTwo() => Assert.Equal(2, FileFormat.Json.DefaultOptions.IndentSize);
 
     [Fact]
