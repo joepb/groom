@@ -24,7 +24,7 @@ public class JsonFormatterTests
     private static readonly string[] Whitespace = ["", "", " ", "  ", "\t", "\n", "\n\n", "\r\n"];
 
     private static string Format(string source, int lineWidth, EndOfLine endOfLine = EndOfLine.Lf) =>
-        new Formatter().Format(source, new FormatOptions
+        new JsonFormatter().Format(source, new FormatOptions
         {
             MaxLineLength = lineWidth,
             IndentSize = 4,

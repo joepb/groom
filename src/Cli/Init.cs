@@ -55,7 +55,7 @@ internal static class Init
             content.Append("root = true\n");
         }
 
-        foreach (var format in FileFormat.All)
+        foreach (var format in Formats.All)
         {
             AppendSection(content, format);
         }
@@ -63,7 +63,7 @@ internal static class Init
         return content.ToString();
     }
 
-    private static void AppendSection(StringBuilder content, FileFormat format)
+    private static void AppendSection(StringBuilder content, Formatter format)
     {
         var extensions = format.Extensions.Select(extension => extension.TrimStart('.')).ToList();
         var pattern = extensions.Count == 1 ? extensions[0] : "{" + string.Join(",", extensions) + "}";

@@ -20,7 +20,7 @@ Groom is an opinionated, authoritative source formatter. Output depends only on 
 
 1. **Printing code must never read source line breaks or whitespace layout.** Layout comes from the syntax tree, the allowed input facts and the width. Do not add any path that lets the printer see source whitespace.
 2. **Core libraries target `netstandard2.0` and have no package dependencies.** Polyfill types are internal files. Do not add a package reference to a core library without asking.
-3. **One public entry point:** `FileFormat.Format`. Do not add parallel entry points that bypass the pipeline.
+3. **One public entry point:** `Formatter.Format`, on the formatters listed in `Formats`. Do not add parallel entry points that bypass the pipeline.
 4. **Do not add options or rule toggles.** The only options are line width, indent size, tabs vs spaces, line endings, final newline and trim trailing whitespace, plus the style edition.
 5. **Every style rule has an ID, a one-line description and input to expected-output examples,** and ships with tests. Examples must pass the idempotence and perturbation checks.
 6. **Language-agnostic code goes in `Groom.Core`.** Each language gets its own assembly. Do not build a plugin framework or abstraction layer for hypothetical languages.
