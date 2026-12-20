@@ -1,3 +1,4 @@
+using Groom.Core;
 using Xunit;
 
 namespace Groom.Tests;
@@ -18,4 +19,21 @@ public class FileFormatTests
     [InlineData("a.json.bak")]
     [InlineData("")]
     public void OtherFilesAreNotDetected(string filename) => Assert.Null(FileFormat.FromFilename(filename));
+
+    [Theory]
+    [InlineData("[1]", "\n")]
+    [InlineData("[\n1]", "\n")]
+    [InlineData("[\r\n1]", "\r\n")]
+    [InlineData("[\r1]", "\r")]
+    [InlineData("[\r\n1\n]\n", "\r\n")]
+    [InlineData("[\n1\r\n]\r\n", "\n")]
+    [InlineData("[1]\r\n", "\r\n")]
+    public void AutoUsesTheFirstLineEndingOfTheSource(string source, string newLine) =>
+        Assert.Equal($"[{newLine}    1{newLine}]{newLine}", FileFormat.Json.Format(source, FormatOptions.Default));
+
+    [Fact]
+    public void AnExplicitLineEndingWins() =>
+        Assert.Equal(
+            "[\n    1\n]\n",
+            FileFormat.Json.Format("[\r\n1\r\n]", FormatOptions.Default with { EndOfLine = EndOfLine.Lf }));
 }

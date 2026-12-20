@@ -18,7 +18,7 @@ public class JsonPrinterTests
             LineWidth = lineWidth,
             IndentSize = 4,
             UseTabs = false,
-            EndOfLine = "\n",
+            EndOfLine = EndOfLine.Lf,
             FinalNewLine = false,
             TrimTrailingWhitespace = true
         });

@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using Groom.Core;
 
@@ -25,5 +26,24 @@ public sealed class FileFormat
         };
     }
 
-    public string Format(string source, FormatOptions options) => _formatter.Format(source, options);
+    public string Format(string source, FormatOptions options)
+    {
+        if (source is null)
+            throw new ArgumentNullException(nameof(source));
+
+        // Resolved here, so that no printer ever sees the source's line breaks.
+        if (options.EndOfLine == EndOfLine.Auto)
+            options = options with { EndOfLine = FirstEndOfLine(source) };
+
+        return _formatter.Format(source, options);
+    }
+
+    private static EndOfLine FirstEndOfLine(string source)
+    {
+        var index = source.IndexOfAny(['\r', '\n']);
+        if (index < 0 || source[index] == '\n')
+            return EndOfLine.Lf;
+
+        return index + 1 < source.Length && source[index + 1] == '\n' ? EndOfLine.CrLf : EndOfLine.Cr;
+    }
 }

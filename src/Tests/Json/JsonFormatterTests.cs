@@ -23,7 +23,7 @@ public class JsonFormatterTests
 
     private static readonly string[] Whitespace = ["", "", " ", "  ", "\t", "\n", "\n\n", "\r\n"];
 
-    private static string Format(string source, int lineWidth, string endOfLine = "\n") =>
+    private static string Format(string source, int lineWidth, EndOfLine endOfLine = EndOfLine.Lf) =>
         new Formatter().Format(source, new FormatOptions
         {
             LineWidth = lineWidth,
@@ -102,5 +102,5 @@ public class JsonFormatterTests
 
     [Fact]
     public void TheEndOfLineOptionIsUsed() =>
-        Assert.Equal("[\r\n    1\r\n]\r\n", Format("[1]", lineWidth: 80, endOfLine: "\r\n"));
+        Assert.Equal("[\r\n    1\r\n]\r\n", Format("[1]", lineWidth: 80, endOfLine: EndOfLine.CrLf));
 }

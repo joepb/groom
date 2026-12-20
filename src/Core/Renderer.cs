@@ -11,6 +11,14 @@ internal static class Renderer
     {
         var indentChunk = options.UseTabs ? "\t" : new string(' ', options.IndentSize);
 
+        // Auto is resolved from the source before rendering; a document on its own has nothing to go by.
+        var newLine = options.EndOfLine switch
+        {
+            EndOfLine.CrLf => "\r\n",
+            EndOfLine.Cr => "\r",
+            _ => "\n"
+        };
+
         var sb = new StringBuilder();
         var remaining = options.LineWidth;
 
@@ -47,7 +55,7 @@ internal static class Renderer
                         case Mode.Break:
                             if (options.TrimTrailingWhitespace)
                                 TrimEnd(sb);
-                            sb.Append(options.EndOfLine);
+                            sb.Append(newLine);
                             remaining = options.LineWidth;
                             for (int i = 0; i < level; i++)
                             {
@@ -62,7 +70,7 @@ internal static class Renderer
                 case DocHardLine:
                     if (options.TrimTrailingWhitespace)
                         TrimEnd(sb);
-                    sb.Append(options.EndOfLine);
+                    sb.Append(newLine);
                     remaining = options.LineWidth;
                     for (int i = 0; i < level; i++)
                     {
@@ -78,8 +86,8 @@ internal static class Renderer
         if (options.TrimTrailingWhitespace)
             TrimEnd(sb);
 
-        if (options.FinalNewLine && sb.Length > 0 && sb[sb.Length - 1] != '\n')
-            sb.Append(options.EndOfLine);
+        if (options.FinalNewLine && sb.Length > 0 && sb[sb.Length - 1] is not ('\n' or '\r'))
+            sb.Append(newLine);
 
         return sb.ToString();
     }
