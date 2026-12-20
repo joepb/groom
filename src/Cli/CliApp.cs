@@ -167,7 +167,7 @@ internal static class CliApp
             try
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
-                var options = optionsFor(file.FullPath);
+                var options = optionsFor(file.FullPath, file.Format);
                 if (!TryFormat(source.Text, file.Format, options, file.DisplayPath, context, out var formatted))
                 {
                     failed = true;
@@ -237,7 +237,8 @@ internal static class CliApp
 
             // Stdin takes the settings a file of this language would get in the working directory.
             var options = OptionsSource(request, context)(
-                Path.Combine(context.WorkingDirectory, $"stdin.{request.Format.Name.ToLowerInvariant()}"));
+                Path.Combine(context.WorkingDirectory, $"stdin.{request.Format.Name.ToLowerInvariant()}"),
+                request.Format);
             if (!TryFormat(source.Text, request.Format, options, name, context, out var formatted))
             {
                 if (request.Verbose)
@@ -274,8 +275,16 @@ internal static class CliApp
         }
     }
 
-    private static Func<string, FormatOptions> OptionsSource(Request request, CliContext context) =>
-        request.NoEditorConfig ? _ => FormatOptions.Default : new EditorConfig(context.Error.WriteLine).OptionsFor;
+    private static Func<string, FileFormat, FormatOptions> OptionsSource(Request request, CliContext context)
+    {
+        if (request.NoEditorConfig)
+        {
+            return (_, format) => format.DefaultOptions;
+        }
+
+        var config = new EditorConfig(context.Error.WriteLine);
+        return (path, format) => config.OptionsFor(path, format.DefaultOptions);
+    }
 
     private static bool TryFormat(
         string source, FileFormat format, FormatOptions options, string name, CliContext context, out string formatted)

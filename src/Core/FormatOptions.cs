@@ -2,6 +2,7 @@ namespace Groom.Core;
 
 public sealed record FormatOptions
 {
+    // What the languages start from. Each states its own differences.
     internal static readonly FormatOptions Default = new()
     {
         MaxLineLength = 120,

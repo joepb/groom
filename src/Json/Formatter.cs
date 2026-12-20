@@ -4,6 +4,8 @@ namespace Groom.Json;
 
 internal sealed class Formatter : IFormatter
 {
+    public FormatOptions DefaultOptions { get; } = FormatOptions.Default with { IndentSize = 2 };
+
     public string Format(string source, FormatOptions options)
     {
         var parsed = Parser.Parse(source);

@@ -12,11 +12,12 @@ internal sealed class EditorConfig(Action<string> warn)
     private readonly Dictionary<string, ConfigFile?> _files = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warnings = new(StringComparer.Ordinal);
 
-    // The file does not have to exist: stdin is looked up under a made-up name.
-    public FormatOptions OptionsFor(string path)
+    // The keys that are set go on top of the defaults. The file does not have to exist: stdin is
+    // looked up under a made-up name.
+    public FormatOptions OptionsFor(string path, FormatOptions defaults)
     {
         var properties = PropertiesFor(path);
-        var options = FormatOptions.Default;
+        var options = defaults;
 
         if (Read(properties, "indent_style", ParseIndentStyle) is { } style)
         {
