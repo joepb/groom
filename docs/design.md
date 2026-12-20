@@ -171,9 +171,10 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 | `groom --format json` | Reads stdin and writes stdout. Also works with `--check`. |
 
 - Paths are files, directories or globs (`*` and `**`). Without `--check` or `--fix`, only a single file is accepted.
+- `groom` without arguments prints the help and exits with 2.
 - Anything starting with `-` is an option, and an unknown one is an error. After `--`, everything is a path.
 - The language comes from the file name, or from `--format`. `--format` also applies to named files, but not to directories or globs. Stdin requires `--format`.
-- Directories and globs pick up supported files only. Symbolic links and the folders `.git`, `bin`, `obj` and `node_modules` are skipped while walking. A file named explicitly is always processed. Respecting `.gitignore` and a `.groomignore` comes later.
+- Directories and globs pick up supported files only, and skip symbolic links. A directory also skips the folders `.git`, `bin`, `obj` and `node_modules`; a glob searches every folder it matches. A file named explicitly is always processed. Respecting `.gitignore` and a `.groomignore` comes later.
 - Exit codes: 0 success, 1 `--check` found changes, 2 error. A file that fails is reported, the others are still processed.
 - Files are read as UTF-8. A byte order mark is kept.
 - No color for now.

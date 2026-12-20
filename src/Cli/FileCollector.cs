@@ -74,7 +74,7 @@ internal static class FileCollector
     {
         if (!IsGlob(path))
         {
-            return Walk(Path.GetFullPath(path, workingDirectory), fail);
+            return Walk(Path.GetFullPath(path, workingDirectory), SkippedFolders, fail);
         }
 
         // Walk from the last folder before the first wildcard, and match the rest against what is found.
@@ -88,10 +88,11 @@ internal static class FileCollector
 
         var matcher = new Matcher(StringComparison.Ordinal);
         matcher.AddInclude(path[split..]);
-        return matcher.Match(folder, Walk(folder, fail)).Files.Select(match => Path.GetFullPath(match.Path, folder));
+        // A glob means what it says, so no folder is left out.
+        return matcher.Match(folder, Walk(folder, [], fail)).Files.Select(match => Path.GetFullPath(match.Path, folder));
     }
 
-    private static IEnumerable<string> Walk(string root, Action<string> fail)
+    private static IEnumerable<string> Walk(string root, string[] skipped, Action<string> fail)
     {
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(root));
@@ -120,7 +121,7 @@ internal static class FileCollector
                 {
                     yield return entry.FullName;
                 }
-                else if (!SkippedFolders.Contains(child.Name))
+                else if (!skipped.Contains(child.Name))
                 {
                     pending.Push(child);
                 }

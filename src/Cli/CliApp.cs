@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
 using Groom.Core;
 
 namespace Groom.Cli;
@@ -31,7 +33,12 @@ internal static class CliApp
             }
         });
 
-        var root = new RootCommand("Groom, an opinionated source formatter.") { paths, check, fix, format };
+        var root = new RootCommand("Without --check or --fix, a single file is printed to stdout.")
+        {
+            paths, check, fix, format,
+        };
+        var helpOption = root.Options.OfType<HelpOption>().Single();
+        helpOption.Action = new TitledHelp((HelpAction)helpOption.Action!);
         root.SetAction(result => Execute(
             new Request(
                 result.GetValue(paths) ?? [],
@@ -40,7 +47,8 @@ internal static class CliApp
                 ToFileFormat(result.GetValue(format))),
             context));
 
-        var parsed = root.Parse(args);
+        var bare = args.Length == 0;
+        var parsed = root.Parse(bare ? ["--help"] : args);
         using var help = new StringWriter();
         var exitCode = parsed.Invoke(new InvocationConfiguration { Output = help, Error = context.Error });
         if (help.GetStringBuilder().Length > 0)
@@ -49,7 +57,8 @@ internal static class CliApp
         }
 
         // System.CommandLine reports usage errors as 1, which here means "would change".
-        return parsed.Errors.Count > 0 ? ExitCode.Error : exitCode;
+        // A bare call gets the help, but still fails: a script that lost its arguments must not pass.
+        return bare || parsed.Errors.Count > 0 ? ExitCode.Error : exitCode;
     }
 
     private static FileFormat? ToFileFormat(string? name) => name is null ? null : FileFormat.Json;
@@ -192,6 +201,17 @@ internal static class CliApp
     {
         context.Error.WriteLine(message);
         return ExitCode.Error;
+    }
+
+    private sealed class TitledHelp(HelpAction help) : SynchronousCommandLineAction
+    {
+        public override int Invoke(ParseResult parseResult)
+        {
+            var output = parseResult.InvocationConfiguration.Output;
+            output.WriteLine("Groom, an opinionated source formatter.");
+            output.WriteLine();
+            return help.Invoke(parseResult);
+        }
     }
 
     private sealed record Request(string[] Paths, bool Check, bool Fix, FileFormat? Format);

@@ -68,7 +68,7 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
-    public void FixRewritesFilesAndSkipsBuildFolders()
+    public void FixingADirectorySkipsBuildFolders()
     {
         Add("a.json", Ugly);
         Add("sub/b.json", Ugly);
@@ -97,6 +97,15 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(0, Run(["--fix", glob]).ExitCode);
         Assert.Equal(top ? Pretty : Ugly, Content("a.json"));
         Assert.Equal(nested ? Pretty : Ugly, Content("sub/b.json"));
+    }
+
+    [Fact]
+    public void GlobsReachEveryFolder()
+    {
+        Add("bin/a.json", Ugly);
+        Add("sub/obj/b.json", Ugly);
+
+        Assert.Equal((1, "bin/a.json\nsub/obj/b.json\n", ""), Run(["--check", "**/*.json"]));
     }
 
     [Fact]
@@ -154,7 +163,6 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Theory]
-    [InlineData]
     [InlineData("--check", "--fix", "a.json")]
     [InlineData(".")]
     [InlineData("*.json")]
@@ -206,6 +214,17 @@ public sealed class CliAppTests : IDisposable
         var (exitCode, output, _) = Run(["--help"]);
 
         Assert.Equal(0, exitCode);
+        Assert.StartsWith("Groom, an opinionated source formatter.", output);
         Assert.Contains("--check", output);
+    }
+
+    [Fact]
+    public void BareCallPrintsTheHelpAndFails()
+    {
+        var (exitCode, output, error) = Run([]);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(Run(["--help"]).Output, output);
+        Assert.Empty(error);
     }
 }
