@@ -186,8 +186,72 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(Ugly, Content("out/deep/a.json"));
     }
 
+    [Theory]
+    [InlineData("a.json")]
+    [InlineData("out/b.json")]
+    public void ANamedFileThatGroomIgnoreExcludesIsSkipped(string path)
+    {
+        Add(".groomignore", "a.json\nout/\n");
+        Add(path, Ugly);
+
+        var (exitCode, output, error) = Run(["--fix", path]);
+
+        Assert.Equal((0, ""), (exitCode, output));
+        Assert.StartsWith($"{path}: skipped, excluded by .groomignore: ", error);
+        Assert.Equal(Ugly, Content(path));
+    }
+
     [Fact]
-    public void ANamedFileIsProcessedEvenWhenExcluded()
+    public void ASkippedFileIsNotPrinted()
+    {
+        Add(".groomignore", "a.json\n");
+        Add("a.json", Ugly);
+
+        var (exitCode, output, error) = Run(["a.json"]);
+
+        Assert.Equal((0, ""), (exitCode, output));
+        Assert.Contains("--force", error);
+    }
+
+    [Fact]
+    public void VerboseReportsASkippedFileWithoutTheNote()
+    {
+        Add(".groomignore", "*.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Ugly);
+
+        Assert.Equal(
+            (0, "a.json [EXCLUDED] (.groomignore: *.json)\nb.json [EXCLUDED] (.groomignore: *.json)\n", ""),
+            Run(["--check", "--verbose", "a.json", "b.json"]));
+    }
+
+    [Fact]
+    public void ForceFormatsNamedFilesThatAreExcluded()
+    {
+        Add(".groomignore", "*.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Ugly);
+
+        Assert.Equal((0, "a.json\nb.json\n", ""), Run(["--fix", "--force", "a.json", "b.json"]));
+        Assert.Equal(Pretty, Content("a.json"));
+        Assert.Equal(Pretty, Content("b.json"));
+    }
+
+    [Fact]
+    public void ASkippedNamedFileIsStillMentionedNextToADirectory()
+    {
+        Add(".groomignore", "a.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Pretty);
+
+        var (exitCode, _, error) = Run(["--check", ".", "a.json"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.StartsWith("a.json: skipped", error);
+    }
+
+    [Fact]
+    public void GitIgnoreDoesNotSkipANamedFile()
     {
         Add(".gitignore", "a.json\n");
         Add("a.json", Ugly);
@@ -483,6 +547,10 @@ public sealed class CliAppTests : IDisposable
     [InlineData("--fix", "--format", "json", ".")]
     [InlineData("--format", "yaml")]
     [InlineData("--unknown")]
+    [InlineData("--check", "--force", ".")]
+    [InlineData("--check", "--force", "*.json")]
+    [InlineData("--check", "--force", "a.json", ".")]
+    [InlineData("--force", "--format", "json")]
     [InlineData("--verbose", "a.json")]
     [InlineData("--check", "--show-unknown", "a.json")]
     [InlineData("--fix", "--unknown", "a.json")]

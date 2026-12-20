@@ -12,6 +12,9 @@ internal sealed record InputFile(string FullPath, string DisplayPath, FileFormat
     // An unsupported file that was only come across, which is reported on request.
     public bool IsIncidental { get; init; }
 
+    // Given by name on the command line, rather than found.
+    public bool IsNamed { get; init; }
+
     public bool IsSupported => Format is not null && ExcludedBy is null;
 }
 
@@ -21,7 +24,7 @@ internal static class FileCollector
     public static bool IsGlob(string path) => path.Contains('*');
 
     public static (IReadOnlyList<InputFile> Files, bool Failed) Collect(
-        IEnumerable<string> paths, FileFormat? format, bool useGitIgnore, CliContext context)
+        IEnumerable<string> paths, FileFormat? format, bool useGitIgnore, bool force, CliContext context)
     {
         var files = new Dictionary<string, InputFile>(StringComparer.Ordinal);
         var failed = false;
@@ -37,7 +40,8 @@ internal static class FileCollector
         {
             if (!files.TryGetValue(file.FullPath, out var known)
                 || (file.IsSupported && !known.IsSupported)
-                || (known.IsIncidental && !file.IsIncidental))
+                || (known.IsIncidental && !file.IsIncidental)
+                || (file.IsNamed && !known.IsSupported))
             {
                 files[file.FullPath] = file;
             }
@@ -84,16 +88,45 @@ internal static class FileCollector
                 }
 
                 var chosen = format ?? FileFormat.FromFilename(fullPath);
+                Exclusion? exclusion = null;
+                if (!force)
+                {
+                    try
+                    {
+                        exclusion = ExclusionOfNamed(fullPath, context.WorkingDirectory);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        Fail($"{path}: {exception.Message}");
+                        continue;
+                    }
+                }
+
+                if (exclusion is not null)
+                {
+                    var reason = $"{Relative(exclusion.IgnoreFile)}: {exclusion.Line}";
+                    Add(new InputFile(fullPath, path, chosen, reason) { IsNamed = true });
+                    continue;
+                }
+
                 if (chosen is null)
                 {
                     Fail($"{path}: unsupported file type. Use --format to name the language.");
                 }
 
-                Add(new InputFile(fullPath, path, chosen));
+                Add(new InputFile(fullPath, path, chosen) { IsNamed = true });
             }
         }
 
         return (files.Values.OrderBy(file => file.DisplayPath, StringComparer.Ordinal).ToList(), failed);
+    }
+
+    // A named file is only left out by .groomignore: .gitignore is about what Git tracks.
+    private static Exclusion? ExclusionOfNamed(string path, string workingDirectory)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        var (scope, exclusion) = IgnoreScope.For(folder, workingDirectory, useGitIgnore: false);
+        return exclusion ?? scope!.Excluding(path, isDirectory: false);
     }
 
     private static IEnumerable<(string Path, Exclusion? Exclusion)> Expand(
