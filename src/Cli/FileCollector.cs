@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Extensions.FileSystemGlobbing;
+using Groom.Core;
 
 namespace Groom.Cli;
 
 // A file to work on has a format and no reason for exclusion. The others are only reported.
-internal sealed record InputFile(string FullPath, string DisplayPath, FileFormat? Format, string? ExcludedBy = null)
+internal sealed record InputFile(string FullPath, string DisplayPath, Formatter? Format, string? ExcludedBy = null)
 {
     // An unsupported file that was only come across, which is reported on request.
     public bool IsIncidental { get; init; }
@@ -24,7 +25,7 @@ internal static class FileCollector
     public static bool IsGlob(string path) => path.Contains('*');
 
     public static (IReadOnlyList<InputFile> Files, bool Failed) Collect(
-        IEnumerable<string> paths, FileFormat? format, bool useGitIgnore, bool force, CliContext context)
+        IEnumerable<string> paths, Formatter? format, bool useGitIgnore, bool force, CliContext context)
     {
         var files = new Dictionary<string, InputFile>(StringComparer.Ordinal);
         var failed = false;
@@ -57,7 +58,7 @@ internal static class FileCollector
                 var excluded = false;
                 foreach (var (fullPath, exclusion) in Expand(path, context.WorkingDirectory, useGitIgnore, Fail))
                 {
-                    var detected = FileFormat.FromFilename(fullPath);
+                    var detected = Formats.FromFilename(fullPath);
                     if (exclusion is null)
                     {
                         Add(new InputFile(fullPath, Relative(fullPath), detected) { IsIncidental = detected is null });
@@ -87,7 +88,7 @@ internal static class FileCollector
                     continue;
                 }
 
-                var chosen = format ?? FileFormat.FromFilename(fullPath);
+                var chosen = format ?? Formats.FromFilename(fullPath);
                 Exclusion? exclusion = null;
                 if (!force)
                 {

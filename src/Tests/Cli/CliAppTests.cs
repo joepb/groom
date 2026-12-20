@@ -498,6 +498,57 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(Pretty, Content("a.json"));
     }
 
+    private const string Written =
+        "[*.json]\nindent_style = space\nindent_size = 2\nmax_line_length = 120\n"
+        + "insert_final_newline = true\ntrim_trailing_whitespace = true\n";
+
+    [Fact]
+    public void InitWritesTheDefaults()
+    {
+        Assert.Equal((0, "Wrote .editorconfig\n", ""), Run(["init"]));
+        Assert.Equal("# Written by groom init with Groom's defaults.\nroot = true\n\n" + Written, Content(".editorconfig"));
+    }
+
+    [Fact]
+    public void InitBelowAnotherEditorConfigIsNotARoot()
+    {
+        Add(".editorconfig", "root = true\n");
+        Directory.CreateDirectory(FullPath("sub"));
+
+        Assert.Equal(0, Run(["init"], from: "sub").ExitCode);
+        Assert.Equal("# Written by groom init with Groom's defaults.\n\n" + Written, Content("sub/.editorconfig"));
+    }
+
+    [Fact]
+    public void InitNeverOverwrites()
+    {
+        Add(".editorconfig", "mine");
+
+        var (exitCode, output, error) = Run(["init"]);
+
+        Assert.Equal((2, ""), (exitCode, output));
+        Assert.Contains("already exists", error);
+        Assert.Equal("mine", Content(".editorconfig"));
+    }
+
+    [Theory]
+    [InlineData("init", "--fix")]
+    [InlineData("--fix", "init")]
+    [InlineData("init", "a.json")]
+    public void InitTakesNothingElse(params string[] args)
+    {
+        Assert.Equal(2, Run(args).ExitCode);
+        Assert.False(File.Exists(FullPath(".editorconfig")));
+    }
+
+    [Fact]
+    public void AFileNamedInitCanStillBeFormatted()
+    {
+        Add("init", Ugly);
+
+        Assert.Equal(Pretty, Run(["--format", "json", "./init"]).Output);
+    }
+
     [Fact]
     public void ByteOrderMarkIsKept()
     {
