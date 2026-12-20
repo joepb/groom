@@ -25,12 +25,12 @@ public sealed class CliAppTests : IDisposable
 
     private string Content(string name) => Encoding.UTF8.GetString(File.ReadAllBytes(FullPath(name)));
 
-    private (int ExitCode, string Output, string Error) Run(string[] args, byte[]? input = null)
+    private (int ExitCode, string Output, string Error) Run(string[] args, byte[]? input = null, string from = "")
     {
         using var stdin = new MemoryStream(input ?? []);
         using var stdout = new MemoryStream();
         using var stderr = new StringWriter();
-        var exitCode = CliApp.Run(args, new CliContext(stdin, stdout, stderr, _folder.FullName));
+        var exitCode = CliApp.Run(args, new CliContext(stdin, stdout, stderr, FullPath(from)));
         return (exitCode, Encoding.UTF8.GetString(stdout.ToArray()), stderr.ToString());
     }
 
@@ -68,11 +68,11 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
-    public void FixingADirectorySkipsBuildFolders()
+    public void FixRewritesTheSupportedFilesOfADirectory()
     {
         Add("a.json", Ugly);
         Add("sub/b.json", Ugly);
-        Add("bin/c.json", Ugly);
+        Add(".git/c.json", Ugly);
         Add("notes.txt", Ugly);
 
         var (exitCode, _, _) = Run(["--fix", "."]);
@@ -80,7 +80,7 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Equal(Pretty, Content("a.json"));
         Assert.Equal(Pretty, Content("sub/b.json"));
-        Assert.Equal(Ugly, Content("bin/c.json"));
+        Assert.Equal(Ugly, Content(".git/c.json"));
         Assert.Equal(Ugly, Content("notes.txt"));
         Assert.Empty(Directory.GetFiles(_folder.FullName, "*.tmp", SearchOption.AllDirectories));
     }
@@ -99,13 +99,87 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal(nested ? Pretty : Ugly, Content("sub/b.json"));
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("**/*.json")]
+    public void IgnoreFilesExcludeFromDirectoriesAndGlobs(string path)
+    {
+        Add(".gitignore", "bin/\n*.g.json\n");
+        Add("bin/a.json", Ugly);
+        Add("sub/.gitignore", "c.json\n");
+        Add("sub/b.g.json", Ugly);
+        Add("sub/c.json", Ugly);
+        Add("sub/d.json", Ugly);
+        Add("c.json", Ugly);
+
+        Assert.Equal((1, "c.json\nsub/d.json\n", ""), Run(["--check", path]));
+    }
+
     [Fact]
-    public void GlobsReachEveryFolder()
+    public void EveryFolderIsSearchedWithoutIgnoreFiles()
     {
         Add("bin/a.json", Ugly);
-        Add("sub/obj/b.json", Ugly);
+        Add("node_modules/b.json", Ugly);
 
-        Assert.Equal((1, "bin/a.json\nsub/obj/b.json\n", ""), Run(["--check", "**/*.json"]));
+        Assert.Equal((1, "bin/a.json\nnode_modules/b.json\n", ""), Run(["--check", "."]));
+    }
+
+    [Fact]
+    public void GroomIgnoreOutranksGitIgnore()
+    {
+        Add(".gitignore", "kept/\n");
+        Add("sub/.gitignore", "a.json\n");
+        Add(".groomignore", "!kept/\n!a.json\nskipped.json\n");
+        Add("kept/b.json", Ugly);
+        Add("sub/a.json", Ugly);
+        Add("skipped.json", Ugly);
+
+        Assert.Equal((1, "kept/b.json\nsub/a.json\n", ""), Run(["--check", "."]));
+    }
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, "sub")]
+    public void IgnoreFilesAboveTheWorkingDirectoryCountInARepository(bool repository, string from)
+    {
+        if (repository)
+        {
+            Directory.CreateDirectory(FullPath(".git"));
+            from = "sub";
+        }
+
+        Add(".gitignore", "a.json\n");
+        Add("sub/a.json", Ugly);
+        Add("sub/b.json", Ugly);
+
+        var expected = repository ? "b.json\n" : "a.json\nb.json\n";
+        Assert.Equal(expected, Run(["--check", "."], from: from).Output);
+    }
+
+    [Theory]
+    [InlineData("out")]
+    [InlineData("out/deep")]
+    [InlineData("out/**/*.json")]
+    public void AnExcludedFolderStaysExcludedWhenNamed(string path)
+    {
+        Add(".gitignore", "out/\n");
+        Add("out/deep/a.json", Ugly);
+
+        var (exitCode, _, error) = Run(["--fix", path]);
+
+        Assert.Equal(2, exitCode);
+        Assert.Contains("Ignore files exclude", error);
+        Assert.Equal(Ugly, Content("out/deep/a.json"));
+    }
+
+    [Fact]
+    public void ANamedFileIsProcessedEvenWhenExcluded()
+    {
+        Add(".gitignore", "a.json\n");
+        Add("a.json", Ugly);
+
+        Assert.Equal(0, Run(["--fix", "a.json"]).ExitCode);
+        Assert.Equal(Pretty, Content("a.json"));
     }
 
     [Fact]

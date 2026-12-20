@@ -10,8 +10,6 @@ internal sealed record InputFile(string FullPath, string DisplayPath, FileFormat
 
 internal static class FileCollector
 {
-    private static readonly string[] SkippedFolders = [".git", "bin", "obj", "node_modules"];
-
     // FileSystemGlobbing knows no other wildcards.
     public static bool IsGlob(string path) => path.Contains('*');
 
@@ -32,7 +30,8 @@ internal static class FileCollector
             if (IsGlob(path) || Directory.Exists(Path.GetFullPath(path, context.WorkingDirectory)))
             {
                 var found = false;
-                foreach (var fullPath in Expand(path, context.WorkingDirectory, Fail))
+                var excluded = false;
+                foreach (var fullPath in Expand(path, context.WorkingDirectory, Fail, () => excluded = true))
                 {
                     if (FileFormat.FromFilename(fullPath) is not { } detected)
                     {
@@ -46,7 +45,8 @@ internal static class FileCollector
 
                 if (!found)
                 {
-                    Fail($"{path}: no supported files found.");
+                    var reason = excluded ? " Ignore files exclude some or all of it." : "";
+                    Fail($"{path}: no supported files found.{reason}");
                 }
             }
             else
@@ -70,11 +70,12 @@ internal static class FileCollector
         return (files.Values.OrderBy(file => file.DisplayPath, StringComparer.Ordinal).ToList(), failed);
     }
 
-    private static IEnumerable<string> Expand(string path, string workingDirectory, Action<string> fail)
+    private static IEnumerable<string> Expand(
+        string path, string workingDirectory, Action<string> fail, Action excluded)
     {
         if (!IsGlob(path))
         {
-            return Walk(Path.GetFullPath(path, workingDirectory), SkippedFolders, fail);
+            return Walk(Path.GetFullPath(path, workingDirectory), workingDirectory, fail, excluded);
         }
 
         // Walk from the last folder before the first wildcard, and match the rest against what is found.
@@ -88,43 +89,66 @@ internal static class FileCollector
 
         var matcher = new Matcher(StringComparison.Ordinal);
         matcher.AddInclude(path[split..]);
-        // A glob means what it says, so no folder is left out.
-        return matcher.Match(folder, Walk(folder, [], fail)).Files.Select(match => Path.GetFullPath(match.Path, folder));
+        return matcher.Match(folder, Walk(folder, workingDirectory, fail, excluded))
+            .Files.Select(match => Path.GetFullPath(match.Path, folder));
     }
 
-    private static IEnumerable<string> Walk(string root, string[] skipped, Action<string> fail)
+    // Every file below the root that no ignore file excludes. An excluded folder is not entered.
+    private static IEnumerable<string> Walk(string root, string workingDirectory, Action<string> fail, Action excluded)
     {
-        var pending = new Stack<DirectoryInfo>();
-        pending.Push(new DirectoryInfo(root));
+        var pending = new Stack<(DirectoryInfo Folder, IgnoreScope Scope)>();
 
-        while (pending.TryPop(out var folder))
+        try
         {
-            FileSystemInfo[] entries;
+            if (IgnoreScope.For(root, workingDirectory) is { } rootScope)
+            {
+                pending.Push((new DirectoryInfo(root), rootScope));
+            }
+            else
+            {
+                excluded();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            fail($"{root}: {exception.Message}");
+        }
+
+        while (pending.TryPop(out var current))
+        {
+            var files = new List<string>();
             try
             {
-                entries = folder.GetFileSystemInfos();
+                foreach (var entry in current.Folder.GetFileSystemInfos())
+                {
+                    var isDirectory = entry is DirectoryInfo;
+                    if (entry.LinkTarget is not null || (isDirectory && entry.Name == ".git"))
+                    {
+                        continue;
+                    }
+
+                    if (current.Scope.IsExcluded(entry.FullName, isDirectory))
+                    {
+                        excluded();
+                    }
+                    else if (entry is DirectoryInfo child)
+                    {
+                        pending.Push((child, current.Scope.Enter(child.FullName)));
+                    }
+                    else
+                    {
+                        files.Add(entry.FullName);
+                    }
+                }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                fail($"{folder.FullName}: {exception.Message}");
-                continue;
+                fail($"{current.Folder.FullName}: {exception.Message}");
             }
 
-            foreach (var entry in entries)
+            foreach (var file in files)
             {
-                if (entry.LinkTarget is not null)
-                {
-                    continue;
-                }
-
-                if (entry is not DirectoryInfo child)
-                {
-                    yield return entry.FullName;
-                }
-                else if (!skipped.Contains(child.Name))
-                {
-                    pending.Push(child);
-                }
+                yield return file;
             }
         }
     }
