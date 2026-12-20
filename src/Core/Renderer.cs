@@ -9,7 +9,7 @@ internal static class Renderer
 {
     public static string Render(Doc document, FormatOptions options)
     {
-        var indentChunk = options.UseTabs ? "\t" : new string(' ', options.IndentSize);
+        var indentChunk = options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize);
 
         // Auto is resolved from the source before rendering; a document on its own has nothing to go by.
         var newLine = options.EndOfLine switch
@@ -20,7 +20,7 @@ internal static class Renderer
         };
 
         var sb = new StringBuilder();
-        var remaining = options.LineWidth;
+        var remaining = options.MaxLineLength;
 
         var stack = new Stack<Frame>([new Frame(document, 0, Mode.Break)]);
 
@@ -56,7 +56,7 @@ internal static class Renderer
                             if (options.TrimTrailingWhitespace)
                                 TrimEnd(sb);
                             sb.Append(newLine);
-                            remaining = options.LineWidth;
+                            remaining = options.MaxLineLength;
                             for (int i = 0; i < level; i++)
                             {
                                 sb.Append(indentChunk);
@@ -71,7 +71,7 @@ internal static class Renderer
                     if (options.TrimTrailingWhitespace)
                         TrimEnd(sb);
                     sb.Append(newLine);
-                    remaining = options.LineWidth;
+                    remaining = options.MaxLineLength;
                     for (int i = 0; i < level; i++)
                     {
                         sb.Append(indentChunk);
@@ -86,7 +86,7 @@ internal static class Renderer
         if (options.TrimTrailingWhitespace)
             TrimEnd(sb);
 
-        if (options.FinalNewLine && sb.Length > 0 && sb[sb.Length - 1] is not ('\n' or '\r'))
+        if (options.InsertFinalNewline && sb.Length > 0 && sb[sb.Length - 1] is not ('\n' or '\r'))
             sb.Append(newLine);
 
         return sb.ToString();

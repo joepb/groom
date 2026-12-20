@@ -104,6 +104,8 @@ internal static class CliApp
         var failed = collected.Failed;
         var changed = false;
 
+        var config = new EditorConfig(context.Error.WriteLine);
+
         void Report(string name, string status, string? reason = null)
         {
             if (request.Verbose)
@@ -134,7 +136,8 @@ internal static class CliApp
             try
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
-                if (!TryFormat(source.Text, file.Format, file.DisplayPath, context, out var formatted))
+                var options = config.OptionsFor(file.FullPath);
+                if (!TryFormat(source.Text, file.Format, options, file.DisplayPath, context, out var formatted))
                 {
                     failed = true;
                     Report(file.DisplayPath, "INVALID");
@@ -200,7 +203,12 @@ internal static class CliApp
             using var buffer = new MemoryStream();
             context.Input.CopyTo(buffer);
             var source = SourceFile.Read(buffer.ToArray());
-            if (!TryFormat(source.Text, request.Format, name, context, out var formatted))
+
+            // Stdin takes the settings a file of this language would get in the working directory.
+            var config = new EditorConfig(context.Error.WriteLine);
+            var options = config.OptionsFor(
+                Path.Combine(context.WorkingDirectory, $"stdin.{request.Format.Name.ToLowerInvariant()}"));
+            if (!TryFormat(source.Text, request.Format, options, name, context, out var formatted))
             {
                 if (request.Verbose)
                 {
@@ -236,11 +244,12 @@ internal static class CliApp
         }
     }
 
-    private static bool TryFormat(string source, FileFormat format, string name, CliContext context, out string formatted)
+    private static bool TryFormat(
+        string source, FileFormat format, FormatOptions options, string name, CliContext context, out string formatted)
     {
         try
         {
-            formatted = format.Format(source, FormatOptions.Default);
+            formatted = format.Format(source, options);
             return true;
         }
         catch (PositionedException exception)

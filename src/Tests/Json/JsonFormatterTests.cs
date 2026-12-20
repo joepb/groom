@@ -26,11 +26,11 @@ public class JsonFormatterTests
     private static string Format(string source, int lineWidth, EndOfLine endOfLine = EndOfLine.Lf) =>
         new Formatter().Format(source, new FormatOptions
         {
-            LineWidth = lineWidth,
+            MaxLineLength = lineWidth,
             IndentSize = 4,
-            UseTabs = false,
+            IndentStyle = IndentStyle.Space,
             EndOfLine = endOfLine,
-            FinalNewLine = true,
+            InsertFinalNewline = true,
             TrimTrailingWhitespace = true,
         });
 
