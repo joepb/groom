@@ -183,6 +183,115 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
+    public void VerboseReportsEveryFileInADirectory()
+    {
+        Add(".gitignore", "out/\n*.g.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Pretty);
+        Add("c.json", "{");
+        Add("d.g.json", Ugly);
+        Add("notes.txt", "");
+        Add("out/deep/e.json", Ugly);
+
+        var (exitCode, output, error) = Run(["--check", "--verbose", "--show-unknown", "."]);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(
+            ".gitignore [UNKNOWN]\n"
+            + "a.json [CHANGE]\n"
+            + "b.json [OK]\n"
+            + "c.json [INVALID]\n"
+            + "d.g.json [EXCLUDED] (.gitignore: *.g.json)\n"
+            + "notes.txt [UNKNOWN]\n"
+            + "out/ [EXCLUDED] (.gitignore: out/)\n",
+            output);
+        Assert.StartsWith("c.json:1:", error);
+    }
+
+    [Fact]
+    public void VerboseLeavesOutUnsupportedFilesItOnlyCameAcross()
+    {
+        Add(".gitignore", "out/\n*.tmp\n*.g.json\n");
+        Add("a.json", Pretty);
+        Add("b.g.json", Ugly);
+        Add("c.tmp", "");
+        Add("notes.txt", "");
+        Add("out/d.json", Ugly);
+
+        Assert.Equal(
+            "a.json [OK]\nb.g.json [EXCLUDED] (.gitignore: *.g.json)\nout/ [EXCLUDED] (.gitignore: out/)\n",
+            Run(["--check", "--verbose", "."]).Output);
+    }
+
+    [Fact]
+    public void VerboseAlwaysReportsAnUnsupportedFileThatWasNamed()
+    {
+        Add("notes.txt", "");
+
+        var (exitCode, output, _) = Run(["--check", "--verbose", ".", "notes.txt"]);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal("notes.txt [UNKNOWN]\n", output);
+    }
+
+    [Fact]
+    public void VerboseFixReportsWhatWasRewritten()
+    {
+        Add("a.json", Ugly);
+        Add("b.json", Pretty);
+        Add("notes.txt", "");
+
+        Assert.Equal((0, "a.json [FIXED]\nb.json [OK]\nnotes.txt [UNKNOWN]\n", ""), Run(["--fix", "--verbose", "--show-unknown", "."]));
+    }
+
+    [Fact]
+    public void VerboseGlobReportsOnlyItsMatchesAndExcludedFolders()
+    {
+        Add(".groomignore", "out/\n*.tmp\n");
+        Add("a.json", Pretty);
+        Add("b.tmp", "");
+        Add("notes.txt", "");
+        Add("out/c.json", Ugly);
+
+        Assert.Equal(
+            "a.json [OK]\nout/ [EXCLUDED] (.groomignore: out/)\n",
+            Run(["--check", "--verbose", "**/*.json"]).Output);
+    }
+
+    [Fact]
+    public void VerboseNamesTheExcludedFolderAboveTheArgument()
+    {
+        Add(".gitignore", "out/\n");
+        Add("out/deep/a.json", Ugly);
+
+        Assert.Equal("out/ [EXCLUDED] (.gitignore: out/)\n", Run(["--check", "--verbose", "out/deep"]).Output);
+    }
+
+    [Fact]
+    public void AFileNamedAsWellAsExcludedIsWorkedOnOnce()
+    {
+        Add(".gitignore", "a.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Pretty);
+
+        Assert.Equal(
+            ".gitignore [UNKNOWN]\na.json [CHANGE]\nb.json [OK]\n",
+            Run(["--check", "--verbose", "--show-unknown", ".", "a.json"]).Output);
+    }
+
+    [Theory]
+    [InlineData("{\"a\":1}", 1, "<stdin> [CHANGE]\n")]
+    [InlineData("{\n    \"a\": 1\n}\n", 0, "<stdin> [OK]\n")]
+    [InlineData("{", 2, "<stdin> [INVALID]\n")]
+    public void VerboseReportsStdin(string input, int expectedExitCode, string expected)
+    {
+        var (exitCode, output, _) = Run(["--check", "--verbose", "--format", "json"], Encoding.UTF8.GetBytes(input));
+
+        Assert.Equal(expectedExitCode, exitCode);
+        Assert.Equal(expected, output);
+    }
+
+    [Fact]
     public void BrokenFileIsReportedAndTheRestAreStillFixed()
     {
         Add("a.json", "{\n  \"a\": }");
@@ -245,6 +354,8 @@ public sealed class CliAppTests : IDisposable
     [InlineData("--fix", "--format", "json", ".")]
     [InlineData("--format", "yaml")]
     [InlineData("--unknown")]
+    [InlineData("--verbose", "a.json")]
+    [InlineData("--check", "--show-unknown", "a.json")]
     [InlineData("--fix", "--unknown", "a.json")]
     [InlineData("--check", "missing.json")]
     [InlineData("--check", "notes.txt")]

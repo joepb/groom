@@ -177,6 +177,7 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - Directories and globs pick up supported files only, and skip symbolic links and `.git`.
 - Directories and globs leave out what `.gitignore` and `.groomignore` exclude, also when the directory itself is named. A file named explicitly is always processed. There is no built-in list of skipped folders.
 - Both files use `.gitignore` syntax and are read from the file's folder and its parents, up to the repository root. Outside a repository the search stops at the current directory. Closer files win, and any `.groomignore` outranks every `.gitignore`, so a `!` line there brings files back. As in Git, a file cannot be brought back while its folder is excluded.
+- `--verbose`, with `--check` or `--fix`, prints `path [STATUS]` for each file instead of the list of changes: `OK`, `CHANGE`, `FIXED`, `INVALID`, `UNKNOWN` (unsupported type) or `EXCLUDED`, the last with the ignore file and line. An excluded folder is listed once. A glob reports the files it matches and the folders it could not search. Unsupported files found by a directory or glob, excluded or not, are reported only with `--show-unknown`; a named one always is. `UNKNOWN` files found by a directory or glob do not change the exit code.
 - Exit codes: 0 success, 1 `--check` found changes, 2 error. A file that fails is reported, the others are still processed.
 - Files are read as UTF-8. A byte order mark is kept.
 - No color for now.

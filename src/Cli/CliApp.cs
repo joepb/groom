@@ -17,6 +17,8 @@ internal static class CliApp
         var fix = new Option<bool>("--fix") { Description = "Rewrite files in place." };
         var format = new Option<string>("--format") { Description = "Language to use. Required for stdin." };
         format.AcceptOnlyFromAmong("json");
+        var verbose = new Option<bool>("--verbose") { Description = "With --check or --fix, report each file." };
+        var showUnknown = new Option<bool>("--show-unknown") { Description = "With --verbose, report unsupported files too." };
 
         // System.CommandLine takes a mistyped option for a path, and the rest of the command would still run.
         // By convention everything after -- is a path, whatever it looks like.
@@ -35,7 +37,7 @@ internal static class CliApp
 
         var root = new RootCommand("Without --check or --fix, a single file is printed to stdout.")
         {
-            paths, check, fix, format,
+            paths, check, fix, format, verbose, showUnknown,
         };
         var helpOption = root.Options.OfType<HelpOption>().Single();
         helpOption.Action = new TitledHelp((HelpAction)helpOption.Action!);
@@ -44,7 +46,9 @@ internal static class CliApp
                 result.GetValue(paths) ?? [],
                 result.GetValue(check),
                 result.GetValue(fix),
-                ToFileFormat(result.GetValue(format))),
+                ToFileFormat(result.GetValue(format)),
+                result.GetValue(verbose),
+                result.GetValue(showUnknown)),
             context));
 
         var bare = args.Length == 0;
@@ -70,6 +74,16 @@ internal static class CliApp
             return UsageError(context, "--check and --fix cannot be combined.");
         }
 
+        if (request is { Verbose: true, Check: false, Fix: false })
+        {
+            return UsageError(context, "--verbose needs --check or --fix.");
+        }
+
+        if (request is { ShowUnknown: true, Verbose: false })
+        {
+            return UsageError(context, "--show-unknown needs --verbose.");
+        }
+
         if (request.Paths.Length == 0)
         {
             return FormatStdin(request, context);
@@ -90,14 +104,40 @@ internal static class CliApp
         var failed = collected.Failed;
         var changed = false;
 
+        void Report(string name, string status, string? reason = null)
+        {
+            if (request.Verbose)
+            {
+                context.WriteLine(reason is null ? $"{name} [{status}]" : $"{name} [{status}] ({reason})");
+            }
+        }
+
         foreach (var file in collected.Files)
         {
+            if (file.IsIncidental && !request.ShowUnknown)
+            {
+                continue;
+            }
+
+            if (file.ExcludedBy is not null)
+            {
+                Report(file.DisplayPath, "EXCLUDED", file.ExcludedBy);
+                continue;
+            }
+
+            if (file.Format is null)
+            {
+                Report(file.DisplayPath, "UNKNOWN");
+                continue;
+            }
+
             try
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
                 if (!TryFormat(source.Text, file.Format, file.DisplayPath, context, out var formatted))
                 {
                     failed = true;
+                    Report(file.DisplayPath, "INVALID");
                     continue;
                 }
 
@@ -109,6 +149,7 @@ internal static class CliApp
 
                 if (formatted == source.Text)
                 {
+                    Report(file.DisplayPath, "OK");
                     continue;
                 }
 
@@ -118,12 +159,20 @@ internal static class CliApp
                 }
 
                 changed = true;
-                context.WriteLine(file.DisplayPath);
+                if (request.Verbose)
+                {
+                    Report(file.DisplayPath, request.Fix ? "FIXED" : "CHANGE");
+                }
+                else
+                {
+                    context.WriteLine(file.DisplayPath);
+                }
             }
             catch (Exception exception)
             {
                 context.Error.WriteLine($"{file.DisplayPath}: {exception.Message}");
                 failed = true;
+                Report(file.DisplayPath, "INVALID");
             }
         }
 
@@ -153,6 +202,11 @@ internal static class CliApp
             var source = SourceFile.Read(buffer.ToArray());
             if (!TryFormat(source.Text, request.Format, name, context, out var formatted))
             {
+                if (request.Verbose)
+                {
+                    context.WriteLine($"{name} [INVALID]");
+                }
+
                 return ExitCode.Error;
             }
 
@@ -164,10 +218,15 @@ internal static class CliApp
 
             if (formatted == source.Text)
             {
+                if (request.Verbose)
+                {
+                    context.WriteLine($"{name} [OK]");
+                }
+
                 return ExitCode.Success;
             }
 
-            context.WriteLine(name);
+            context.WriteLine(request.Verbose ? $"{name} [CHANGE]" : name);
             return ExitCode.WouldChange;
         }
         catch (Exception exception)
@@ -214,5 +273,5 @@ internal static class CliApp
         }
     }
 
-    private sealed record Request(string[] Paths, bool Check, bool Fix, FileFormat? Format);
+    private sealed record Request(string[] Paths, bool Check, bool Fix, FileFormat? Format, bool Verbose, bool ShowUnknown);
 }

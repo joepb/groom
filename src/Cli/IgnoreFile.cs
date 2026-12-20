@@ -32,14 +32,14 @@ internal sealed class IgnoreFile
     }
 
     // The path is relative to the folder of this file and uses '/'. Null means no rule says anything.
-    public bool? Match(string path, bool isDirectory)
+    public Rule? Match(string path, bool isDirectory)
     {
         for (var i = _rules.Count - 1; i >= 0; i--)
         {
             var rule = _rules[i];
             if ((isDirectory || !rule.DirectoryOnly) && rule.Pattern.IsMatch(path))
             {
-                return !rule.Negated;
+                return rule;
             }
         }
 
@@ -84,7 +84,7 @@ internal sealed class IgnoreFile
 
         try
         {
-            return new Rule(new Regex(expression, options), negated, directoryOnly);
+            return new Rule(new Regex(expression, options), negated, directoryOnly, TrimTrailingSpaces(line));
         }
         catch (ArgumentException)
         {
@@ -178,5 +178,6 @@ internal sealed class IgnoreFile
         return first + 1 < pattern.Length ? pattern.IndexOf(']', first + 1) : -1;
     }
 
-    private sealed record Rule(Regex Pattern, bool Negated, bool DirectoryOnly);
+    // Line is the pattern as written, to tell the user which one applied.
+    internal sealed record Rule(Regex Pattern, bool Negated, bool DirectoryOnly, string Line);
 }

@@ -31,14 +31,14 @@ public class IgnoreFileTests
     [InlineData("# a", "# a", false)]
     [InlineData("[z-a]", "z", false)]
     public void PatternsFollowGit(string pattern, string path, bool excluded) =>
-        Assert.Equal(excluded, IgnoreFile.Parse([pattern]).Match(path, isDirectory: false) ?? false);
+        Assert.Equal(excluded, IgnoreFile.Parse([pattern]).Match(path, isDirectory: false) is { Negated: false });
 
     [Fact]
     public void ATrailingSlashMatchesFoldersOnly()
     {
         var file = IgnoreFile.Parse(["bin/"]);
 
-        Assert.True(file.Match("x/bin", isDirectory: true));
+        Assert.NotNull(file.Match("x/bin", isDirectory: true));
         Assert.Null(file.Match("x/bin", isDirectory: false));
     }
 
@@ -47,7 +47,7 @@ public class IgnoreFileTests
     {
         var file = IgnoreFile.Parse(["*.json", "!a.json"]);
 
-        Assert.False(file.Match("a.json", isDirectory: false));
-        Assert.True(file.Match("b.json", isDirectory: false));
+        Assert.Equal("!a.json", file.Match("a.json", isDirectory: false)?.Line);
+        Assert.Equal("*.json", file.Match("b.json", isDirectory: false)?.Line);
     }
 }
