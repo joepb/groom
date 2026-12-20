@@ -12,21 +12,24 @@ internal sealed class IgnoreScope
     private readonly string _folder;
     private readonly IgnoreFile _groomIgnore;
     private readonly IgnoreFile _gitIgnore;
+    private readonly bool _useGitIgnore;
 
-    private IgnoreScope(IgnoreScope? parent, string folder)
+    private IgnoreScope(IgnoreScope? parent, string folder, bool useGitIgnore)
     {
+        _useGitIgnore = useGitIgnore;
         _parent = parent;
         _folder = folder;
         _groomIgnore = IgnoreFile.Load(Path.Combine(folder, ".groomignore"));
-        _gitIgnore = IgnoreFile.Load(Path.Combine(folder, ".gitignore"));
+        _gitIgnore = useGitIgnore ? IgnoreFile.Load(Path.Combine(folder, ".gitignore")) : IgnoreFile.Empty;
     }
 
     // No scope when the folder, or one above it, is itself excluded.
-    public static (IgnoreScope? Scope, Exclusion? Exclusion) For(string folder, string workingDirectory)
+    public static (IgnoreScope? Scope, Exclusion? Exclusion) For(
+        string folder, string workingDirectory, bool useGitIgnore)
     {
         folder = Path.TrimEndingDirectorySeparator(folder);
         var top = FindTop(folder, Path.TrimEndingDirectorySeparator(workingDirectory));
-        var scope = new IgnoreScope(null, top);
+        var scope = new IgnoreScope(null, top, useGitIgnore);
         if (top == folder)
         {
             return (scope, null);
@@ -47,7 +50,7 @@ internal sealed class IgnoreScope
         return (scope, null);
     }
 
-    public IgnoreScope Enter(string folder) => new(this, folder);
+    public IgnoreScope Enter(string folder) => new(this, folder, _useGitIgnore);
 
     // Why the path is left out, or null when it is not.
     // Any .groomignore outranks every .gitignore, so that it can bring files back.

@@ -17,6 +17,14 @@ internal static class CliApp
         var fix = new Option<bool>("--fix") { Description = "Rewrite files in place." };
         var format = new Option<string>("--format") { Description = "Language to use. Required for stdin." };
         format.AcceptOnlyFromAmong("json");
+        var noEditorConfig = new Option<bool>("--no-editorconfig")
+        {
+            Description = "Use Groom's defaults; read no .editorconfig.",
+        };
+        var noGitIgnore = new Option<bool>("--no-gitignore")
+        {
+            Description = "Read no .gitignore; .groomignore still applies.",
+        };
         var verbose = new Option<bool>("--verbose") { Description = "With --check or --fix, report each file." };
         var showUnknown = new Option<bool>("--show-unknown") { Description = "With --verbose, report unsupported files too." };
 
@@ -37,7 +45,7 @@ internal static class CliApp
 
         var root = new RootCommand("Without --check or --fix, a single file is printed to stdout.")
         {
-            paths, check, fix, format, verbose, showUnknown,
+            paths, check, fix, format, noEditorConfig, noGitIgnore, verbose, showUnknown,
         };
         var helpOption = root.Options.OfType<HelpOption>().Single();
         helpOption.Action = new TitledHelp((HelpAction)helpOption.Action!);
@@ -48,7 +56,9 @@ internal static class CliApp
                 result.GetValue(fix),
                 ToFileFormat(result.GetValue(format)),
                 result.GetValue(verbose),
-                result.GetValue(showUnknown)),
+                result.GetValue(showUnknown),
+                result.GetValue(noEditorConfig),
+                result.GetValue(noGitIgnore)),
             context));
 
         var bare = args.Length == 0;
@@ -100,11 +110,11 @@ internal static class CliApp
             return UsageError(context, "--format cannot be used with directories or globs.");
         }
 
-        var collected = FileCollector.Collect(request.Paths, request.Format, context);
+        var collected = FileCollector.Collect(request.Paths, request.Format, !request.NoGitIgnore, context);
         var failed = collected.Failed;
         var changed = false;
 
-        var config = new EditorConfig(context.Error.WriteLine);
+        var optionsFor = OptionsSource(request, context);
 
         void Report(string name, string status, string? reason = null)
         {
@@ -136,7 +146,7 @@ internal static class CliApp
             try
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
-                var options = config.OptionsFor(file.FullPath);
+                var options = optionsFor(file.FullPath);
                 if (!TryFormat(source.Text, file.Format, options, file.DisplayPath, context, out var formatted))
                 {
                     failed = true;
@@ -205,8 +215,7 @@ internal static class CliApp
             var source = SourceFile.Read(buffer.ToArray());
 
             // Stdin takes the settings a file of this language would get in the working directory.
-            var config = new EditorConfig(context.Error.WriteLine);
-            var options = config.OptionsFor(
+            var options = OptionsSource(request, context)(
                 Path.Combine(context.WorkingDirectory, $"stdin.{request.Format.Name.ToLowerInvariant()}"));
             if (!TryFormat(source.Text, request.Format, options, name, context, out var formatted))
             {
@@ -243,6 +252,9 @@ internal static class CliApp
             return ExitCode.Error;
         }
     }
+
+    private static Func<string, FormatOptions> OptionsSource(Request request, CliContext context) =>
+        request.NoEditorConfig ? _ => FormatOptions.Default : new EditorConfig(context.Error.WriteLine).OptionsFor;
 
     private static bool TryFormat(
         string source, FileFormat format, FormatOptions options, string name, CliContext context, out string formatted)
@@ -282,5 +294,7 @@ internal static class CliApp
         }
     }
 
-    private sealed record Request(string[] Paths, bool Check, bool Fix, FileFormat? Format, bool Verbose, bool ShowUnknown);
+    private sealed record Request(
+        string[] Paths, bool Check, bool Fix, FileFormat? Format, bool Verbose, bool ShowUnknown, bool NoEditorConfig,
+        bool NoGitIgnore);
 }
