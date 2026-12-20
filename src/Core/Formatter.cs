@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Groom.Core;
 
@@ -18,7 +19,6 @@ public abstract class Formatter
     // Groom's opinion for this language, which .editorconfig and callers may override.
     public abstract FormatOptions DefaultOptions { get; }
 
-    public string Format(string source) => Format(source, DefaultOptions);
-
-    public abstract string Format(string source, FormatOptions options);
+    public abstract bool TryFormat(string source, FormatOptions options, DiagnosticCallback onDiagnostic, [NotNullWhen(true)] out string? formatted);
 }
+

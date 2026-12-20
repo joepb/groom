@@ -11,7 +11,10 @@ public class JsonPrinterTests
 {
     private static string Format(string source, int lineWidth = 120)
     {
-        var doc = Printer.Print(Parser.Parse(source).Root, source);
+        DiagnosticCallback fail = (_, message, _) => Assert.Fail(message);
+        var root = Parser.Parse(source, fail, out _);
+        Assert.NotNull(root);
+        var doc = Printer.Print(root, source);
 
         return Renderer.Render(doc, new FormatOptions
         {
@@ -42,14 +45,14 @@ public class JsonPrinterTests
 
     private static List<string> Tokens(string source)
     {
-        var lexer = new Lexer(source);
+        var lexer = new Lexer(source, (_, message, _) => Assert.Fail(message));
         var tokens = new List<string>();
 
         for (var token = lexer.Next(); token.Kind != TokenKind.EndOfFile; token = lexer.Next())
         {
             if (token.Kind is not (TokenKind.Whitespace or TokenKind.NewLine))
             {
-                tokens.Add(lexer.GetValue(token));
+                tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
             }
         }
 

@@ -1,107 +1,117 @@
 using System;
+using Groom.Core;
+using static Groom.Json.TokenKind;
 
 namespace Groom.Json;
 
 internal sealed class Lexer
 {
-    private readonly string _src;
-    private int _pos;
-    public Lexer(string source)
+    private readonly DiagnosticCallback _onDiagnostic;
+    private LookaheadReader _reader;
+
+    public EndOfLine? DetectedEndOfLine => _reader.DetectedEndOfLine;
+
+    public Lexer(string source, DiagnosticCallback onDiagnostic)
     {
-        _src = source ?? throw new ArgumentNullException(nameof(source));
+        _onDiagnostic = onDiagnostic;
+        _reader = new LookaheadReader(source);
     }
 
-    public string GetValue(Token token)
+    public Token Next() => _reader.Peek() switch
     {
-        return _src.Substring(token.Offset, token.Length);
+        null => Emit(EndOfFile, 0),
+        '\r' when _reader.Peek(1) == '\n' => Emit(NewLine, 2),
+        '\r' or '\n' => Emit(NewLine, 1),
+        ' ' or '\t' => LexWhitespace(),
+        '{' => Emit(BraceOpen, 1),
+        '}' => Emit(BraceClose, 1),
+        '[' => Emit(BracketOpen, 1),
+        ']' => Emit(BracketClose, 1),
+        ':' => Emit(Colon, 1),
+        ',' => Emit(Comma, 1),
+        '"' => LexString(),
+        (>= '0' and <= '9') or '.' or '+' or '-' => LexNumber(),
+        (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') => LexText(),
+        _ => LexError(),
+    };
+
+    private Token LexWhitespace()
+    {
+        var len = 1;
+        while (_reader.Peek(len) is ' ' or '\t')
+            len++;
+        return Emit(Whitespace, len);
     }
 
-    public Token Next()
+    private Token LexError()
     {
-        if (_pos >= _src.Length)
-            return new Token(TokenKind.EndOfFile, _pos, 0);
+        var len = 1;
+        while (_reader.Peek(len) is not (
+            null or ' ' or '\t' or '\r' or '\n'
+            or '{' or '}' or '[' or ']'
+            or ':' or ',' or '"'
+            or '.' or '+' or '-' or (>= '0' and <= '9')))
+            len++;
+        DiagnosticError("Unexpected token encountered", len);
+        return Emit(Error, len);
+    }
 
-        switch (Peek())
+
+    private Token LexText()
+    {
+        var len = 1;
+        while (_reader.Peek(len) is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+            len++;
+        switch (len)
         {
-            case '\r' when Peek(1) == '\n': return Emit(TokenKind.NewLine, 2);
-            case '\r' or '\n': return Emit(TokenKind.NewLine, 1);
-            case ' ' or '\t':
-                {
-                    var len = 1;
-                    while (Peek(len) is ' ' or '\t')
-                        len++;
-                    return Emit(TokenKind.Whitespace, len);
-                }
-            case '{': return Emit(TokenKind.BraceOpen, 1);
-            case '}': return Emit(TokenKind.BraceClose, 1);
-            case '[': return Emit(TokenKind.BracketOpen, 1);
-            case ']': return Emit(TokenKind.BracketClose, 1);
-            case ':': return Emit(TokenKind.Colon, 1);
-            case ',': return Emit(TokenKind.Comma, 1);
-            case '"': return LexString();
-            case (>= '0' and <= '9') or '.' or '+' or '-': return LexNumber();
-            case (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'):
-                {
-                    var len = 1;
-                    while (Peek(len) is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
-                        len++;
-                    return len switch
-                    {
-                        4 when Matches("true") => Emit(TokenKind.Boolean, 4),
-                        5 when Matches("false") => Emit(TokenKind.Boolean, 5),
-                        4 when Matches("null") => Emit(TokenKind.Null, 4),
-                        _ => throw new InvalidTokenException(_pos, len),
-                    };
-                }
-            default:
-                {
-                    var len = 1;
-                    while (Peek(len) is not (
-                        null or ' ' or '\t' or '\r' or '\n'
-                        or '{' or '}' or '[' or ']'
-                        or ':' or ',' or '"'
-                        or '.' or '+' or '-' or (>= '0' and <= '9')))
-                        len++;
-                    throw new InvalidTokenException(_pos, len);
-                }
+            case 4 when _reader.Matches("true"): return Emit(True, 4);
+            case 5 when _reader.Matches("false"): return Emit(False, 5);
+            case 4 when _reader.Matches("null"): return Emit(Null, 4);
         }
+        DiagnosticError("Unexpected token encountered", len);
+        return Emit(Error, len);
     }
 
     private Token LexNumber()
     {
         int len = 1;
-        while (Peek(len) is (>= '0' and <= '9') or (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '.' or '+' or '-')
+        while (_reader.Peek(len) is (>= '0' and <= '9') or (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '.' or '+' or '-')
             len++;
 
-        var start = Peek() == '-' ? 1 : 0;
+        var start = _reader.Peek() == '-' ? 1 : 0;
         var exp = false;
         var dec = false;
 
         for (var i = start; i <= len; i++)
         {
-            switch (Peek(i))
+            switch (_reader.Peek(i))
             {
                 case not (>= '0' and <= '9') when i == start:
                 case '-' or '+':
-                case '0' when i == start && Peek(start + 1) is not null and >= '0' and <= '9':
-                case '.' when i == start || exp || dec || Peek(i + 1) is not (>= '0' and <= '9'):
+                case '0' when i == start && _reader.Peek(start + 1) is not null and >= '0' and <= '9':
+                case '.' when i == start || exp || dec || _reader.Peek(i + 1) is not (>= '0' and <= '9'):
                 case 'e' or 'E' when i == start || exp:
-                    throw new InvalidNumberException(_pos, len);
+                    DiagnosticWarning("Invalid formatted number", len);
+                    return Emit(Number, len);
                 case '.':
                     dec = true;
                     break;
                 case 'e' or 'E':
-                    if (Peek(i + 1) is '+' or '-')
+                    if (_reader.Peek(i + 1) is '+' or '-')
                         i++;
-                    if (Peek(i + 1) is not (>= '0' and <= '9'))
-                        throw new InvalidNumberException(_pos, len);
+                    if (_reader.Peek(i + 1) is not (>= '0' and <= '9'))
+                    {
+                        DiagnosticWarning("Invalid formatted number", len);
+                        return Emit(Number, len);
+                    }
                     exp = true;
                     break;
                 case (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'):
-                    throw new InvalidNumberException(_pos, len);
+                    DiagnosticWarning("Invalid formatted number", len);
+                    return Emit(Number, len);
             }
         }
-        return Emit(TokenKind.Number, len);
+        return Emit(Number, len);
     }
 
     private Token LexString()
@@ -109,34 +119,42 @@ internal sealed class Lexer
         var len = 1;
         while (true)
         {
-            if (_pos + len >= _src.Length)
-                throw new UnterminatedStringException(_pos, len);
-            switch (Peek(len))
+            switch (_reader.Peek(len))
             {
+                case null or '\r' or '\n':
+                    DiagnosticError("Unterminated string", len);
+                    return Emit(Error, len);
                 case '"':
-                    return Emit(TokenKind.String, len + 1);
-                case '\r' or '\n':
-                    throw new UnterminatedStringException(_pos, len);
+                    return Emit(QuotedString, len + 1);
                 case < (char)0x20:
-                    throw new InvalidStringCharacterException(_pos, len);
+                    DiagnosticWarning("Disallowed character in string", len, 1);
+                    break;
                 case '\\':
                     len++;
-                    switch (Peek(len))
+                    switch (_reader.Peek(len))
                     {
                         case null or '\r' or '\n':
-                            throw new UnterminatedStringException(_pos, len);
+                            DiagnosticError("Unterminated string", len);
+                            return Emit(Error, len);
                         case '"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't':
                             break;
                         case 'u':
-                            for (int i = 0; i < 4; i++)
+                            var digits = 0;
+                            while (digits < 4 && _reader.Peek(len + 1) is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'))
                             {
-                                if (Peek(len + 1) is not (>= '0' and <= '9') and not (>= 'a' and <= 'f') and not (>= 'A' and <= 'F'))
-                                    throw new InvalidEscapeSequenceException(_pos, len);
+                                digits++;
                                 len++;
+                            }
+                            if (digits < 4)
+                            {
+                                // Include the offending character, if there is one on this line.
+                                var bad = _reader.Peek(len + 1) is null or '\r' or '\n' ? 0 : 1;
+                                DiagnosticWarning("Invalid escape sequence in string", len - digits - 1, digits + 2 + bad);
                             }
                             break;
                         default:
-                            throw new InvalidEscapeSequenceException(_pos, len);
+                            DiagnosticWarning("Invalid escape sequence in string", len - 1, 2);
+                            break;
                     }
                     break;
             }
@@ -144,24 +162,43 @@ internal sealed class Lexer
         }
     }
 
-    private char? Peek(int offset = 0)
+    private void DiagnosticWarning(string message, int len)
     {
-        var i = _pos + offset;
-        return i < _src.Length ? _src[i] : null;
+        _onDiagnostic(
+            DiagnosticSeverity.Warning,
+            message,
+            new Span(_reader.Position, len)
+        );
     }
 
-    private bool Matches(string match)
+    private void DiagnosticWarning(string message, int offset, int len)
     {
-        for (int i = 0; i < match.Length; i++)
-            if (Peek(i) != match[i])
-                return false;
-        return true;
+        var position = _reader.PositionAtOffset(offset);
+        _onDiagnostic(
+            DiagnosticSeverity.Warning,
+            message,
+            new Span(position, len)
+        );
     }
 
-    private Token Emit(TokenKind kind, int len)
+    private void DiagnosticError(string message, int len)
     {
-        var start = _pos;
-        _pos += len;
-        return new Token(kind, start, len);
+        _onDiagnostic(
+            DiagnosticSeverity.Error,
+            message,
+            new Span(_reader.Position, len)
+        );
     }
+
+    private void DiagnosticError(string message, int offset, int len)
+    {
+        var position = _reader.PositionAtOffset(offset);
+        _onDiagnostic(
+            DiagnosticSeverity.Error,
+            message,
+            new Span(position, len)
+        );
+    }
+
+    private Token Emit(TokenKind kind, int len) => new(kind, _reader.Advance(len));
 }

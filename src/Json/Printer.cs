@@ -25,7 +25,7 @@ internal sealed class Printer
     {
         return node switch
         {
-            JsonScalar s => Text(Slice(s.Token)),
+            JsonScalar s => Text(Slice(s.Span)),
             JsonObject o => PrintObject(o),
             JsonArray a => PrintArray(a)
         };
@@ -80,6 +80,6 @@ internal sealed class Printer
         ));
     }
 
-    private string Slice(Token token) => _source.Substring(token.Offset, token.Length);
+    private string Slice(Span span) => _source.Substring(span.Offset, span.Length);
 
 }

@@ -23,8 +23,9 @@ public class JsonFormatterTests
 
     private static readonly string[] Whitespace = ["", "", " ", "  ", "\t", "\n", "\n\n", "\r\n"];
 
-    private static string Format(string source, int lineWidth, EndOfLine endOfLine = EndOfLine.Lf) =>
-        new JsonFormatter().Format(source, new FormatOptions
+    private static string Format(string source, int lineWidth, EndOfLine endOfLine = EndOfLine.Lf)
+    {
+        var options = new FormatOptions
         {
             MaxLineLength = lineWidth,
             IndentSize = 4,
@@ -32,7 +33,11 @@ public class JsonFormatterTests
             EndOfLine = endOfLine,
             InsertFinalNewline = true,
             TrimTrailingWhitespace = true,
-        });
+        };
+
+        Assert.True(new JsonFormatter().TryFormat(source, options, (_, message, _) => Assert.Fail(message), out var output));
+        return output;
+    }
 
     private static string Generate(Random random, int depth)
     {
@@ -50,14 +55,14 @@ public class JsonFormatterTests
 
     private static List<string> Tokens(string source)
     {
-        var lexer = new Lexer(source);
+        var lexer = new Lexer(source, (_, message, _) => Assert.Fail(message));
         var tokens = new List<string>();
 
         for (var token = lexer.Next(); token.Kind != TokenKind.EndOfFile; token = lexer.Next())
         {
             if (token.Kind is not (TokenKind.Whitespace or TokenKind.NewLine))
             {
-                tokens.Add(lexer.GetValue(token));
+                tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
             }
         }
 
