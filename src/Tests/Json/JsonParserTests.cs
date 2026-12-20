@@ -13,7 +13,7 @@ public class JsonParserTests
     private static string Parse(string source)
     {
         var lexer = new Lexer(source);
-        return Dump(Parser.Parse(source), lexer);
+        return Dump(Parser.Parse(source).Root, lexer);
     }
 
     private static string Dump(JsonNode node, Lexer lexer) => node switch
@@ -167,4 +167,13 @@ public class JsonParserTests
     [Fact]
     public void ExcessiveNestingIsRejected() =>
         Assert.ThrowsAny<PositionedException>(() => Parser.Parse(new string('[', 1000) + new string(']', 1000)));
+
+    [Theory]
+    [InlineData("[1]", null)]
+    [InlineData("\n[1]", EndOfLine.Lf)]
+    [InlineData("[\r\n1\n]", EndOfLine.CrLf)]
+    [InlineData("[\r1]", EndOfLine.Cr)]
+    [InlineData("[1]\r\n", EndOfLine.CrLf)]
+    public void TheFirstLineEndingIsReported(string source, EndOfLine? expected) =>
+        Assert.Equal(expected, Parser.Parse(source).FirstEndOfLine);
 }

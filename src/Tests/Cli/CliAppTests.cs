@@ -306,6 +306,14 @@ public sealed class CliAppTests : IDisposable
     }
 
     [Fact]
+    public void AFileWithWindowsLineEndingsPassesTheCheck()
+    {
+        Add("a.json", Pretty.Replace("\n", "\r\n"));
+
+        Assert.Equal((0, "", ""), Run(["--check", "a.json"]));
+    }
+
+    [Fact]
     public void ByteOrderMarkIsKept()
     {
         Add("a.json", "\uFEFF" + Ugly);

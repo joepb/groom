@@ -11,7 +11,7 @@ public class DocRendererTests
         int lineWidth = 80,
         int indentSize = 4,
         bool useTabs = false,
-        string endOfLine = "\n",
+        EndOfLine endOfLine = EndOfLine.Lf,
         bool finalNewLine = false,
         bool trimTrailingWhitespace = true
     ) =>
@@ -198,12 +198,13 @@ public class DocRendererTests
         Assert.Equal("a\n", Render(Concat(Text("a"), Indent(HardLine))));
 
     [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    public void LineBreaksUseTheConfiguredLineEnding(string lineEnding) =>
+    [InlineData(EndOfLine.Lf, "\n")]
+    [InlineData(EndOfLine.CrLf, "\r\n")]
+    [InlineData(EndOfLine.Cr, "\r")]
+    public void LineBreaksUseTheConfiguredLineEnding(EndOfLine endOfLine, string lineEnding) =>
         Assert.Equal(
             $"[{lineEnding}    1,{lineEnding}    2{lineEnding}]",
-            Render(List(Text("1"), Text("2")), lineWidth: 4, endOfLine: lineEnding));
+            Render(List(Text("1"), Text("2")), lineWidth: 4, endOfLine: endOfLine));
 
     // Trailing whitespace
 
@@ -230,10 +231,11 @@ public class DocRendererTests
     // Final line break
 
     [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    public void AFinalLineBreakIsAddedWithTheConfiguredLineEnding(string endOfLine) =>
-        Assert.Equal($"a{endOfLine}", Render(Text("a"), endOfLine: endOfLine, finalNewLine: true));
+    [InlineData(EndOfLine.Lf, "\n")]
+    [InlineData(EndOfLine.CrLf, "\r\n")]
+    [InlineData(EndOfLine.Cr, "\r")]
+    public void AFinalLineBreakIsAddedWithTheConfiguredLineEnding(EndOfLine endOfLine, string lineEnding) =>
+        Assert.Equal($"a{lineEnding}", Render(Text("a"), endOfLine: endOfLine, finalNewLine: true));
 
     [Fact]
     public void NoSecondFinalLineBreakIsAdded() =>

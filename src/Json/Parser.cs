@@ -9,6 +9,7 @@ internal sealed class Parser
     const int MaxNesting = 512;
     private readonly Lexer _lexer;
     private Token _current;
+    private EndOfLine? _firstEndOfLine;
 
     private Parser(string source)
     {
@@ -16,12 +17,12 @@ internal sealed class Parser
         Advance();
     }
 
-    public static JsonNode Parse(string source)
+    public static ParsedJson Parse(string source)
     {
         var parser = new Parser(source);
         var root = parser.ParseNode(1);
         parser.Expect(TokenKind.EndOfFile);
-        return root;
+        return new ParsedJson(root, parser._firstEndOfLine);
     }
 
     private JsonNode ParseNode(int nesting)
@@ -94,9 +95,18 @@ internal sealed class Parser
         do
         {
             _current = _lexer.Next();
+            if (_current.Kind == TokenKind.NewLine)
+                _firstEndOfLine ??= ToEndOfLine(_current);
         }
         while (_current.Kind is TokenKind.Whitespace or TokenKind.NewLine);
     }
+
+    private EndOfLine ToEndOfLine(Token newLine) => _lexer.GetValue(newLine) switch
+    {
+        "\r\n" => EndOfLine.CrLf,
+        "\r" => EndOfLine.Cr,
+        _ => EndOfLine.Lf,
+    };
 
     private Token Expect(TokenKind kind)
     {
@@ -112,6 +122,9 @@ internal sealed class Parser
         return token;
     }
 }
+
+// What the parser found: the tree, and the one fact about the layout that formatting keeps.
+internal readonly record struct ParsedJson(JsonNode Root, EndOfLine? FirstEndOfLine);
 
 internal closed class JsonNode;
 

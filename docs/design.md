@@ -14,6 +14,8 @@ Allowed input facts (C#):
 - The contents of string, character and raw-string literals.
 - Whether there is a blank line between two statements inside a method body (at most one is kept; more collapse to one; leading and trailing blank lines in a block are removed).
 
+In every language, one more fact is read when the line ending option is `auto`, its default: which line ending comes first in the input. It decides only which characters end the output's lines, not where lines break, and printers never see it.
+
 Everything else, including where the author put line breaks, is ignored. For example `[a,b,\nc,d]`, `[a,b,c,d]` and `[a,b,c,d\n]` all format identically.
 
 (Allowed facts for JSON and XML are **Open**; see section 8.)
@@ -34,7 +36,7 @@ Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit a
 4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
 5. **One public entry point.** `FileFormat.Format(source, options)` is the single way in. The caller picks the language: `FileFormat.FromFilename` chooses it from a file name, and for a string or fragment it is named explicitly (for example `FileFormat.Json`). The language is never guessed from the text. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
 6. **Language-agnostic parts are separate from language parts.** Document model, renderer, verification and options live in `Groom.Core`. Each language lives in its own assembly that depends on `Groom.Core`. Do not build a plugin framework or language abstraction layer until a second language needs one.
-7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings, final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
+7. **Very few options.** Offered: line width, indent size, tabs vs spaces, line endings (`auto`, the default, or `lf`, `crlf`, `cr`; `auto` takes the first line ending of the input, or LF when there is none), final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
 8. **The spec lives in the code.** Each style rule is a named unit with an ID, a one-line description and input to expected-output examples. Tests run every example, and also run it through the idempotence and perturbation checks. A readable style guide is generated from the same rules (`groom spec`, later). The exact way to attach examples (attributes next to the rule, or example files linked by rule ID) is **Open**; try attributes first on the first few rules and see how it reads.
 
 ## 4. Pipeline
@@ -90,7 +92,7 @@ The parser is hand-written. Generating the AST node types and visitors from a co
 
 Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI, perturbation test) on the smallest useful language. Its spec is tiny, and .NET projects carry `appsettings.json` and similar files.
 
-Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. There are no allowed input facts.
+Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. Apart from the line ending (section 1), there are no allowed input facts.
 
 Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use an indent of 4.
 
