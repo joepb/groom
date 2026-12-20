@@ -9,7 +9,7 @@ namespace Groom.Tests.Cli;
 public sealed class CliAppTests : IDisposable
 {
     private const string Ugly = "{\"a\":1}";
-    private const string Pretty = "{\n    \"a\": 1\n}\n";
+    private const string Pretty = "{\n  \"a\": 1\n}\n";
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("groom-tests-");
 
@@ -359,7 +359,7 @@ public sealed class CliAppTests : IDisposable
 
     [Theory]
     [InlineData("{\"a\":1}", 1, "<stdin> [CHANGE]\n")]
-    [InlineData("{\n    \"a\": 1\n}\n", 0, "<stdin> [OK]\n")]
+    [InlineData("{\n  \"a\": 1\n}\n", 0, "<stdin> [OK]\n")]
     [InlineData("{", 2, "<stdin> [INVALID]\n")]
     public void VerboseReportsStdin(string input, int expectedExitCode, string expected)
     {
@@ -408,17 +408,17 @@ public sealed class CliAppTests : IDisposable
         Add(".editorconfig", "root = true\n[*]\nmax_line_length = 10\n");
         Add("a.json", Source);
 
-        Assert.Equal("{\n    \"a\": [\n        1,\n        2\n    ]\n}\n", Run(["a.json"]).Output);
+        Assert.Equal("{\n  \"a\": [\n    1,\n    2\n  ]\n}\n", Run(["a.json"]).Output);
     }
 
     [Fact]
     public void CloserFilesAndLaterSectionsWinPerKey()
     {
         Add(".editorconfig", "root = true\n[*]\nindent_size = 8\nend_of_line = crlf\n");
-        Add("sub/.editorconfig", "[*]\nindent_size = 3\n[*.{json,yml}]\nindent_size = 2\n[*.cs]\nindent_size = 1\n");
+        Add("sub/.editorconfig", "[*]\nindent_size = 3\n[*.{json,yml}]\nindent_size = 6\n[*.cs]\nindent_size = 1\n");
         Add("sub/a.json", Ugly);
 
-        Assert.Equal("{\r\n  \"a\": 1\r\n}\r\n", Run(["sub/a.json"]).Output);
+        Assert.Equal("{\r\n      \"a\": 1\r\n}\r\n", Run(["sub/a.json"]).Output);
     }
 
     [Fact]
@@ -435,7 +435,7 @@ public sealed class CliAppTests : IDisposable
     [InlineData("indent_style = tab\ntab_width = 8\nindent_size = 2", 8)]
     [InlineData("indent_size = tab\ntab_width = 3", 3)]
     [InlineData("indent_size = 2\ntab_width = 8", 2)]
-    [InlineData("indent_size = 2\nindent_size = unset", 4)]
+    [InlineData("indent_size = 2\nindent_size = unset", 2)]
     public void IndentSizeAndTabWidthAreCombined(string settings, int width)
     {
         // The width of a level decides whether the array still fits.
@@ -480,15 +480,15 @@ public sealed class CliAppTests : IDisposable
     [Fact]
     public void StdinTakesTheSettingsOfTheWorkingDirectory()
     {
-        Add(".editorconfig", "root = true\n[*.json]\nindent_size = 2\n");
+        Add(".editorconfig", "root = true\n[*.json]\nindent_size = 4\n");
 
-        Assert.Equal("{\n  \"a\": 1\n}\n", Run(["--format", "json"], Encoding.UTF8.GetBytes(Ugly)).Output);
+        Assert.Equal("{\n    \"a\": 1\n}\n", Run(["--format", "json"], Encoding.UTF8.GetBytes(Ugly)).Output);
     }
 
     [Fact]
     public void EditorConfigIsNotReadWhenTurnedOff()
     {
-        Add(".editorconfig", "root = true\n[*]\nindent_size = 2\ninsert_final_newline = banana\n");
+        Add(".editorconfig", "root = true\n[*]\nindent_size = 4\ninsert_final_newline = banana\n");
         Add("a.json", Ugly);
 
         Assert.Equal((0, Pretty, ""), Run(["--no-editorconfig", "a.json"]));

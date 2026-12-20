@@ -25,5 +25,9 @@ public sealed class FileFormat
         };
     }
 
+    public FormatOptions DefaultOptions => _formatter.DefaultOptions;
+
+    public string Format(string source) => Format(source, DefaultOptions);
+
     public string Format(string source, FormatOptions options) => _formatter.Format(source, options);
 }

@@ -29,11 +29,14 @@ public class FileFormatTests
     [InlineData("[\n1\r\n]\r\n", "\n")]
     [InlineData("[1]\r\n", "\r\n")]
     public void AutoUsesTheFirstLineEndingOfTheSource(string source, string newLine) =>
-        Assert.Equal($"[{newLine}    1{newLine}]{newLine}", FileFormat.Json.Format(source, FormatOptions.Default));
+        Assert.Equal($"[{newLine}  1{newLine}]{newLine}", FileFormat.Json.Format(source));
+
+    [Fact]
+    public void JsonDefaultsToAnIndentOfTwo() => Assert.Equal(2, FileFormat.Json.DefaultOptions.IndentSize);
 
     [Fact]
     public void AnExplicitLineEndingWins() =>
         Assert.Equal(
-            "[\n    1\n]\n",
-            FileFormat.Json.Format("[\r\n1\r\n]", FormatOptions.Default with { EndOfLine = EndOfLine.Lf }));
+            "[\n  1\n]\n",
+            FileFormat.Json.Format("[\r\n1\r\n]", FileFormat.Json.DefaultOptions with { EndOfLine = EndOfLine.Lf }));
 }

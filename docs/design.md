@@ -36,7 +36,7 @@ Groom is **not** an orchestrator. Tools such as dprint, treefmt and pre-commit a
 4. **The CLI targets `net11.0`.** Libraries stay `netstandard2.0`.
 5. **One public entry point.** `FileFormat.Format(source, options)` is the single way in. The caller picks the language: `FileFormat.FromFilename` chooses it from a file name, and for a string or fragment it is named explicitly (for example `FileFormat.Json`). The language is never guessed from the text. The CLI, any daemon and the tests all call it. A reader must be able to find the entry point within a minute and follow one file through the pipeline in a straight line.
 6. **Language-agnostic parts are separate from language parts.** Document model, renderer, verification and options live in `Groom.Core`. Each language lives in its own assembly that depends on `Groom.Core`. Do not build a plugin framework or language abstraction layer until a second language needs one.
-7. **Very few options.** Offered, named after their `.editorconfig` keys: maximum line length, indent size, indent style (spaces or tabs), end of line (`auto`, the default, or `lf`, `crlf`, `cr`; `auto` takes the first line ending of the input, or LF when there is none), insert final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight.
+7. **Very few options.** Offered, named after their `.editorconfig` keys: maximum line length, indent size, indent style (spaces or tabs), end of line (`auto`, the default, or `lf`, `crlf`, `cr`; `auto` takes the first line ending of the input, or LF when there is none), insert final newline, trim trailing whitespace. Rules are not individually toggleable. Contested style questions are decided in the spec. A `style` edition setting (for example `style = 1`) exists from the start so defaults can improve later without reformatting everyone overnight. Each language has its own defaults, which library callers can read from `FileFormat.DefaultOptions`: a maximum line length of 120, spaces, and an indent size of 2 for JSON (4 for C#), with `auto` line endings, a final newline and trimmed trailing whitespace.
 8. **The spec lives in the code.** Each style rule is a named unit with an ID, a one-line description and input to expected-output examples. Tests run every example, and also run it through the idempotence and perturbation checks. A readable style guide is generated from the same rules (`groom spec`, later). The exact way to attach examples (attributes next to the rule, or example files linked by rule ID) is **Open**; try attributes first on the first few rules and see how it reads.
 
 ## 4. Pipeline
@@ -94,14 +94,14 @@ Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI,
 
 Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. Apart from the line ending (section 1), there are no allowed input facts.
 
-Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use an indent of 4.
+Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use JSON's default indent of 2.
 
 - `JSON-001` An object or array below the root stays on one line if it has at most 4 direct items and fits the width.
 
   ```json
   [
-      { "a": 1 },
-      { "b": [1, 2, 3, 4] }
+    { "a": 1 },
+    { "b": [1, 2, 3, 4] }
   ]
   ```
 
@@ -109,13 +109,13 @@ Layout rules. These are provisional: they are to be reviewed against real output
 
   ```json
   [
-      [
-          1,
-          2,
-          3,
-          4,
-          5
-      ]
+    [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
   ]
   ```
 
@@ -123,7 +123,7 @@ Layout rules. These are provisional: they are to be reviewed against real output
 
   ```json
   {
-      "Logging": { "Level": "Debug" }
+    "Logging": { "Level": "Debug" }
   }
   ```
 
@@ -131,9 +131,9 @@ Layout rules. These are provisional: they are to be reviewed against real output
 
   ```json
   {
-      "a": [1, { "b": 2 }],
-      "c": {},
-      "d": []
+    "a": [1, { "b": 2 }],
+    "c": {},
+    "d": []
   }
   ```
 
@@ -186,7 +186,7 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - No color for now.
 - Libraries: `System.CommandLine` and `Microsoft.Extensions.FileSystemGlobbing`.
 - Must work as a formatter under dprint (process plugin), treefmt and pre-commit. `--stdin-filepath` may be added if an integration needs a file name for stdin.
-- Configuration comes from `.editorconfig`, searched in the file's folder and its parents until `root = true`, closer files and later sections winning per key. The keys read are `indent_style`, `indent_size`, `tab_width`, `max_line_length` (`off` for no limit), `end_of_line`, `insert_final_newline` and `trim_trailing_whitespace`. A key that is not set keeps Groom's default, the same for every language. A value Groom cannot use is warned about and the default used; the warning goes to stderr and does not change the exit code. Stdin gets the settings of a file of its language in the current directory. Custom keys will cover what `.editorconfig` lacks, such as the style edition. Library calls do not read it.
+- Configuration comes from `.editorconfig`, searched in the file's folder and its parents until `root = true`, closer files and later sections winning per key. The keys read are `indent_style`, `indent_size`, `tab_width`, `max_line_length` (`off` for no limit), `end_of_line`, `insert_final_newline` and `trim_trailing_whitespace`. A key that is not set keeps the language's default. A value Groom cannot use is warned about and the default used; the warning goes to stderr and does not change the exit code. Stdin gets the settings of a file of its language in the current directory. Custom keys will cover what `.editorconfig` lacks, such as the style edition. Library calls do not read it.
 - `--no-editorconfig` reads no `.editorconfig` and formats with Groom's defaults. Ignore files still apply.
 - `--no-gitignore` reads no `.gitignore`. `.groomignore` still applies.
 - Later: a daemon or language-server mode for edit-time formatting. A Roslyn analyzer or code fix is the wrong tool for a whole-file formatter.
