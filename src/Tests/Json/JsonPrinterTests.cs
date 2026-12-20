@@ -15,11 +15,11 @@ public class JsonPrinterTests
 
         return Renderer.Render(doc, new FormatOptions
         {
-            LineWidth = lineWidth,
+            MaxLineLength = lineWidth,
             IndentSize = 4,
-            UseTabs = false,
+            IndentStyle = IndentStyle.Space,
             EndOfLine = EndOfLine.Lf,
-            FinalNewLine = false,
+            InsertFinalNewline = false,
             TrimTrailingWhitespace = true
         });
     }

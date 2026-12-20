@@ -17,11 +17,11 @@ public class DocRendererTests
     ) =>
         Renderer.Render(doc, new FormatOptions
         {
-            LineWidth = lineWidth,
+            MaxLineLength = lineWidth,
             IndentSize = indentSize,
-            UseTabs = useTabs,
+            IndentStyle = useTabs ? IndentStyle.Tab : IndentStyle.Space,
             EndOfLine = endOfLine,
-            FinalNewLine = finalNewLine,
+            InsertFinalNewline = finalNewLine,
             TrimTrailingWhitespace = trimTrailingWhitespace
         });
 

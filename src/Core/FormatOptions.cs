@@ -4,19 +4,20 @@ public sealed record FormatOptions
 {
     internal static readonly FormatOptions Default = new()
     {
-        LineWidth = 120,
+        MaxLineLength = 120,
         IndentSize = 4,
-        UseTabs = false,
+        IndentStyle = IndentStyle.Space,
         EndOfLine = EndOfLine.Auto,
-        FinalNewLine = true,
+        InsertFinalNewline = true,
         TrimTrailingWhitespace = true
     };
 
-    public required int LineWidth { get; init; }
+    // The width that layout aims for. Text that cannot be broken may go past it.
+    public required int MaxLineLength { get; init; }
     public required int IndentSize { get; init; }
-    public required bool UseTabs { get; init; }
+    public required IndentStyle IndentStyle { get; init; }
     public required EndOfLine EndOfLine { get; init; }
-    public required bool FinalNewLine { get; init; }
+    public required bool InsertFinalNewline { get; init; }
     public required bool TrimTrailingWhitespace { get; init; }
 
     // Settles Auto with the first line ending the language's parser came across, if any.
