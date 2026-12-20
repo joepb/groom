@@ -25,6 +25,10 @@ internal static class CliApp
         {
             Description = "Read no .gitignore; .groomignore still applies.",
         };
+        var force = new Option<bool>("--force")
+        {
+            Description = "Format named files even when .groomignore excludes them.",
+        };
         var verbose = new Option<bool>("--verbose") { Description = "With --check or --fix, report each file." };
         var showUnknown = new Option<bool>("--show-unknown") { Description = "With --verbose, report unsupported files too." };
 
@@ -45,7 +49,7 @@ internal static class CliApp
 
         var root = new RootCommand("Without --check or --fix, a single file is printed to stdout.")
         {
-            paths, check, fix, format, noEditorConfig, noGitIgnore, verbose, showUnknown,
+            paths, check, fix, format, noEditorConfig, noGitIgnore, force, verbose, showUnknown,
         };
         var helpOption = root.Options.OfType<HelpOption>().Single();
         helpOption.Action = new TitledHelp((HelpAction)helpOption.Action!);
@@ -58,7 +62,8 @@ internal static class CliApp
                 result.GetValue(verbose),
                 result.GetValue(showUnknown),
                 result.GetValue(noEditorConfig),
-                result.GetValue(noGitIgnore)),
+                result.GetValue(noGitIgnore),
+                result.GetValue(force)),
             context));
 
         var bare = args.Length == 0;
@@ -94,6 +99,13 @@ internal static class CliApp
             return UsageError(context, "--show-unknown needs --verbose.");
         }
 
+        // Overriding exclusions for whatever a folder or pattern turns up could reach far too much.
+        if (request.Force
+            && (request.Paths.Length == 0 || request.Paths.Any(path => !IsSingleFile(path, context))))
+        {
+            return UsageError(context, "--force needs named files, not directories, globs or stdin.");
+        }
+
         if (request.Paths.Length == 0)
         {
             return FormatStdin(request, context);
@@ -110,7 +122,8 @@ internal static class CliApp
             return UsageError(context, "--format cannot be used with directories or globs.");
         }
 
-        var collected = FileCollector.Collect(request.Paths, request.Format, !request.NoGitIgnore, context);
+        var collected = FileCollector.Collect(
+            request.Paths, request.Format, !request.NoGitIgnore, request.Force, context);
         var failed = collected.Failed;
         var changed = false;
 
@@ -134,6 +147,14 @@ internal static class CliApp
             if (file.ExcludedBy is not null)
             {
                 Report(file.DisplayPath, "EXCLUDED", file.ExcludedBy);
+
+                // Without a word a skipped file would look as if it had passed.
+                if (file.IsNamed && !request.Verbose)
+                {
+                    context.Error.WriteLine(
+                        $"{file.DisplayPath}: skipped, excluded by {file.ExcludedBy}. Use --force to format it.");
+                }
+
                 continue;
             }
 
@@ -296,5 +317,5 @@ internal static class CliApp
 
     private sealed record Request(
         string[] Paths, bool Check, bool Fix, FileFormat? Format, bool Verbose, bool ShowUnknown, bool NoEditorConfig,
-        bool NoGitIgnore);
+        bool NoGitIgnore, bool Force);
 }
