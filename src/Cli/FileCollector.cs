@@ -6,7 +6,14 @@ using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Groom.Cli;
 
-internal sealed record InputFile(string FullPath, string DisplayPath, FileFormat Format);
+// A file to work on has a format and no reason for exclusion. The others are only reported.
+internal sealed record InputFile(string FullPath, string DisplayPath, FileFormat? Format, string? ExcludedBy = null)
+{
+    // An unsupported file that was only come across, which is reported on request.
+    public bool IsIncidental { get; init; }
+
+    public bool IsSupported => Format is not null && ExcludedBy is null;
+}
 
 internal static class FileCollector
 {
@@ -25,28 +32,46 @@ internal static class FileCollector
             failed = true;
         }
 
+        // A file that one argument leaves out may still be picked up by another.
+        void Add(InputFile file)
+        {
+            if (!files.TryGetValue(file.FullPath, out var known)
+                || (file.IsSupported && !known.IsSupported)
+                || (known.IsIncidental && !file.IsIncidental))
+            {
+                files[file.FullPath] = file;
+            }
+        }
+
+        string Relative(string fullPath) => Path.GetRelativePath(context.WorkingDirectory, fullPath);
+
         foreach (var path in paths)
         {
             if (IsGlob(path) || Directory.Exists(Path.GetFullPath(path, context.WorkingDirectory)))
             {
                 var found = false;
                 var excluded = false;
-                foreach (var fullPath in Expand(path, context.WorkingDirectory, Fail, () => excluded = true))
+                foreach (var (fullPath, exclusion) in Expand(path, context.WorkingDirectory, Fail))
                 {
-                    if (FileFormat.FromFilename(fullPath) is not { } detected)
+                    var detected = FileFormat.FromFilename(fullPath);
+                    if (exclusion is null)
                     {
+                        Add(new InputFile(fullPath, Relative(fullPath), detected) { IsIncidental = detected is null });
+                        found |= detected is not null;
                         continue;
                     }
 
-                    var display = Path.GetRelativePath(context.WorkingDirectory, fullPath);
-                    files.TryAdd(fullPath, new InputFile(fullPath, display, detected));
-                    found = true;
+                    excluded = true;
+                    var display = Relative(exclusion.Path) + (exclusion.IsDirectory ? "/" : "");
+                    var reason = $"{Relative(exclusion.IgnoreFile)}: {exclusion.Line}";
+                    var incidental = detected is null && !exclusion.IsDirectory;
+                    Add(new InputFile(exclusion.Path, display, detected, reason) { IsIncidental = incidental });
                 }
 
                 if (!found)
                 {
-                    var reason = excluded ? " Ignore files exclude some or all of it." : "";
-                    Fail($"{path}: no supported files found.{reason}");
+                    var hint = excluded ? " Ignore files exclude some or all of it." : "";
+                    Fail($"{path}: no supported files found.{hint}");
                 }
             }
             else
@@ -55,27 +80,28 @@ internal static class FileCollector
                 if (!File.Exists(fullPath))
                 {
                     Fail($"{path}: file not found.");
+                    continue;
                 }
-                else if ((format ?? FileFormat.FromFilename(fullPath)) is not { } chosen)
+
+                var chosen = format ?? FileFormat.FromFilename(fullPath);
+                if (chosen is null)
                 {
                     Fail($"{path}: unsupported file type. Use --format to name the language.");
                 }
-                else
-                {
-                    files.TryAdd(fullPath, new InputFile(fullPath, path, chosen));
-                }
+
+                Add(new InputFile(fullPath, path, chosen));
             }
         }
 
         return (files.Values.OrderBy(file => file.DisplayPath, StringComparer.Ordinal).ToList(), failed);
     }
 
-    private static IEnumerable<string> Expand(
-        string path, string workingDirectory, Action<string> fail, Action excluded)
+    private static IEnumerable<(string Path, Exclusion? Exclusion)> Expand(
+        string path, string workingDirectory, Action<string> fail)
     {
         if (!IsGlob(path))
         {
-            return Walk(Path.GetFullPath(path, workingDirectory), workingDirectory, fail, excluded);
+            return Walk(Path.GetFullPath(path, workingDirectory), workingDirectory, fail);
         }
 
         // Walk from the last folder before the first wildcard, and match the rest against what is found.
@@ -89,24 +115,33 @@ internal static class FileCollector
 
         var matcher = new Matcher(StringComparison.Ordinal);
         matcher.AddInclude(path[split..]);
-        return matcher.Match(folder, Walk(folder, workingDirectory, fail, excluded))
-            .Files.Select(match => Path.GetFullPath(match.Path, folder));
+        var entries = Walk(folder, workingDirectory, fail).ToList();
+        var matched = matcher
+            .Match(folder, entries.Where(entry => entry.Exclusion?.IsDirectory != true).Select(entry => entry.Path))
+            .Files.Select(match => Path.GetFullPath(match.Path, folder))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // An excluded folder is kept, because it may hide matches.
+        return entries.Where(entry => entry.Exclusion?.IsDirectory == true || matched.Contains(entry.Path));
     }
 
-    // Every file below the root that no ignore file excludes. An excluded folder is not entered.
-    private static IEnumerable<string> Walk(string root, string workingDirectory, Action<string> fail, Action excluded)
+    // Every file below the root, and what ignore files exclude. An excluded folder is not entered.
+    private static IEnumerable<(string Path, Exclusion? Exclusion)> Walk(
+        string root, string workingDirectory, Action<string> fail)
     {
         var pending = new Stack<(DirectoryInfo Folder, IgnoreScope Scope)>();
+        var found = new List<(string, Exclusion?)>();
 
         try
         {
-            if (IgnoreScope.For(root, workingDirectory) is { } rootScope)
+            var (scope, exclusion) = IgnoreScope.For(root, workingDirectory);
+            if (scope is not null)
             {
-                pending.Push((new DirectoryInfo(root), rootScope));
+                pending.Push((new DirectoryInfo(root), scope));
             }
             else
             {
-                excluded();
+                found.Add((exclusion!.Path, exclusion));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -116,7 +151,6 @@ internal static class FileCollector
 
         while (pending.TryPop(out var current))
         {
-            var files = new List<string>();
             try
             {
                 foreach (var entry in current.Folder.GetFileSystemInfos())
@@ -127,9 +161,9 @@ internal static class FileCollector
                         continue;
                     }
 
-                    if (current.Scope.IsExcluded(entry.FullName, isDirectory))
+                    if (current.Scope.Excluding(entry.FullName, isDirectory) is { } exclusion)
                     {
-                        excluded();
+                        found.Add((entry.FullName, exclusion));
                     }
                     else if (entry is DirectoryInfo child)
                     {
@@ -137,7 +171,7 @@ internal static class FileCollector
                     }
                     else
                     {
-                        files.Add(entry.FullName);
+                        found.Add((entry.FullName, null));
                     }
                 }
             }
@@ -145,11 +179,8 @@ internal static class FileCollector
             {
                 fail($"{current.Folder.FullName}: {exception.Message}");
             }
-
-            foreach (var file in files)
-            {
-                yield return file;
-            }
         }
+
+        return found;
     }
 }

@@ -3,6 +3,8 @@ using System.IO;
 
 namespace Groom.Cli;
 
+internal sealed record Exclusion(string Path, bool IsDirectory, string IgnoreFile, string Line);
+
 // The ignore files that apply inside one folder: its own and those of its parents.
 internal sealed class IgnoreScope
 {
@@ -19,48 +21,54 @@ internal sealed class IgnoreScope
         _gitIgnore = IgnoreFile.Load(Path.Combine(folder, ".gitignore"));
     }
 
-    // Null when the folder is itself excluded.
-    public static IgnoreScope? For(string folder, string workingDirectory)
+    // No scope when the folder, or one above it, is itself excluded.
+    public static (IgnoreScope? Scope, Exclusion? Exclusion) For(string folder, string workingDirectory)
     {
         folder = Path.TrimEndingDirectorySeparator(folder);
         var top = FindTop(folder, Path.TrimEndingDirectorySeparator(workingDirectory));
         var scope = new IgnoreScope(null, top);
         if (top == folder)
         {
-            return scope;
+            return (scope, null);
         }
 
         var current = top;
         foreach (var name in Path.GetRelativePath(top, folder).Split(Path.DirectorySeparatorChar))
         {
             current = Path.Combine(current, name);
-            if (scope.IsExcluded(current, isDirectory: true))
+            if (scope.Excluding(current, isDirectory: true) is { } exclusion)
             {
-                return null;
+                return (null, exclusion);
             }
 
             scope = scope.Enter(current);
         }
 
-        return scope;
+        return (scope, null);
     }
 
     public IgnoreScope Enter(string folder) => new(this, folder);
 
+    // Why the path is left out, or null when it is not.
     // Any .groomignore outranks every .gitignore, so that it can bring files back.
-    public bool IsExcluded(string path, bool isDirectory) =>
-        Match(path, isDirectory, scope => scope._groomIgnore)
-        ?? Match(path, isDirectory, scope => scope._gitIgnore)
-        ?? false;
+    public Exclusion? Excluding(string path, bool isDirectory)
+    {
+        var match = Match(path, isDirectory, ".groomignore", scope => scope._groomIgnore)
+            ?? Match(path, isDirectory, ".gitignore", scope => scope._gitIgnore);
+        return match is { Rule.Negated: false } found
+            ? new Exclusion(path, isDirectory, found.File, found.Rule.Line)
+            : null;
+    }
 
-    private bool? Match(string path, bool isDirectory, Func<IgnoreScope, IgnoreFile> select)
+    private (string File, IgnoreFile.Rule Rule)? Match(
+        string path, bool isDirectory, string name, Func<IgnoreScope, IgnoreFile> select)
     {
         for (var scope = this; scope is not null; scope = scope._parent)
         {
             var relative = Path.GetRelativePath(scope._folder, path).Replace(Path.DirectorySeparatorChar, '/');
-            if (select(scope).Match(relative, isDirectory) is { } excluded)
+            if (select(scope).Match(relative, isDirectory) is { } rule)
             {
-                return excluded;
+                return (Path.Combine(scope._folder, name), rule);
             }
         }
 
