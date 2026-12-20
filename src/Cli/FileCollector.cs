@@ -21,7 +21,7 @@ internal static class FileCollector
     public static bool IsGlob(string path) => path.Contains('*');
 
     public static (IReadOnlyList<InputFile> Files, bool Failed) Collect(
-        IEnumerable<string> paths, FileFormat? format, CliContext context)
+        IEnumerable<string> paths, FileFormat? format, bool useGitIgnore, CliContext context)
     {
         var files = new Dictionary<string, InputFile>(StringComparer.Ordinal);
         var failed = false;
@@ -51,7 +51,7 @@ internal static class FileCollector
             {
                 var found = false;
                 var excluded = false;
-                foreach (var (fullPath, exclusion) in Expand(path, context.WorkingDirectory, Fail))
+                foreach (var (fullPath, exclusion) in Expand(path, context.WorkingDirectory, useGitIgnore, Fail))
                 {
                     var detected = FileFormat.FromFilename(fullPath);
                     if (exclusion is null)
@@ -97,11 +97,11 @@ internal static class FileCollector
     }
 
     private static IEnumerable<(string Path, Exclusion? Exclusion)> Expand(
-        string path, string workingDirectory, Action<string> fail)
+        string path, string workingDirectory, bool useGitIgnore, Action<string> fail)
     {
         if (!IsGlob(path))
         {
-            return Walk(Path.GetFullPath(path, workingDirectory), workingDirectory, fail);
+            return Walk(Path.GetFullPath(path, workingDirectory), workingDirectory, useGitIgnore, fail);
         }
 
         // Walk from the last folder before the first wildcard, and match the rest against what is found.
@@ -115,7 +115,7 @@ internal static class FileCollector
 
         var matcher = new Matcher(StringComparison.Ordinal);
         matcher.AddInclude(path[split..]);
-        var entries = Walk(folder, workingDirectory, fail).ToList();
+        var entries = Walk(folder, workingDirectory, useGitIgnore, fail).ToList();
         var matched = matcher
             .Match(folder, entries.Where(entry => entry.Exclusion?.IsDirectory != true).Select(entry => entry.Path))
             .Files.Select(match => Path.GetFullPath(match.Path, folder))
@@ -127,14 +127,14 @@ internal static class FileCollector
 
     // Every file below the root, and what ignore files exclude. An excluded folder is not entered.
     private static IEnumerable<(string Path, Exclusion? Exclusion)> Walk(
-        string root, string workingDirectory, Action<string> fail)
+        string root, string workingDirectory, bool useGitIgnore, Action<string> fail)
     {
         var pending = new Stack<(DirectoryInfo Folder, IgnoreScope Scope)>();
         var found = new List<(string, Exclusion?)>();
 
         try
         {
-            var (scope, exclusion) = IgnoreScope.For(root, workingDirectory);
+            var (scope, exclusion) = IgnoreScope.For(root, workingDirectory, useGitIgnore);
             if (scope is not null)
             {
                 pending.Push((new DirectoryInfo(root), scope));

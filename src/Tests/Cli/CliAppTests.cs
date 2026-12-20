@@ -124,6 +124,20 @@ public sealed class CliAppTests : IDisposable
         Assert.Equal((1, "bin/a.json\nnode_modules/b.json\n", ""), Run(["--check", "."]));
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("**/*.json")]
+    public void GitIgnoreCanBeTurnedOff(string path)
+    {
+        Add(".gitignore", "out/\na.json\n");
+        Add(".groomignore", "b.json\n");
+        Add("a.json", Ugly);
+        Add("b.json", Ugly);
+        Add("out/c.json", Ugly);
+
+        Assert.Equal((1, "a.json\nout/c.json\n", ""), Run(["--no-gitignore", "--check", path]));
+    }
+
     [Fact]
     public void GroomIgnoreOutranksGitIgnore()
     {
@@ -405,6 +419,19 @@ public sealed class CliAppTests : IDisposable
         Add(".editorconfig", "root = true\n[*.json]\nindent_size = 2\n");
 
         Assert.Equal("{\n  \"a\": 1\n}\n", Run(["--format", "json"], Encoding.UTF8.GetBytes(Ugly)).Output);
+    }
+
+    [Fact]
+    public void EditorConfigIsNotReadWhenTurnedOff()
+    {
+        Add(".editorconfig", "root = true\n[*]\nindent_size = 2\ninsert_final_newline = banana\n");
+        Add("a.json", Ugly);
+
+        Assert.Equal((0, Pretty, ""), Run(["--no-editorconfig", "a.json"]));
+        Assert.Equal((0, Pretty, ""), Run(["--no-editorconfig", "--format", "json"], Encoding.UTF8.GetBytes(Ugly)));
+        Assert.Equal((1, "a.json\n", ""), Run(["--no-editorconfig", "--check", "a.json"]));
+        Assert.Equal(0, Run(["--no-editorconfig", "--fix", "a.json"]).ExitCode);
+        Assert.Equal(Pretty, Content("a.json"));
     }
 
     [Fact]
