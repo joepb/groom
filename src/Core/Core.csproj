@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Groom" />
     <InternalsVisibleTo Include="Groom.Json" />
+    <InternalsVisibleTo Include="Groom.Cli" />
   </ItemGroup>
 
 </Project>

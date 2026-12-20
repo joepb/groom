@@ -163,10 +163,24 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 
 ## 10. CLI contract
 
-- `groom` takes files, directories or globs; `--check` reports without writing and exits non-zero if anything would change; stdin to stdout mode for editors and orchestrators; stable exit codes.
-- Must work as a formatter under dprint (process plugin), treefmt and pre-commit.
+| Command | Behavior |
+|---|---|
+| `groom <file>` | Prints the formatted file to stdout and leaves the file alone. |
+| `groom --check <paths>` | Lists the files that would change and writes nothing. |
+| `groom --fix <paths>` | Rewrites those files in place and lists them. |
+| `groom --format json` | Reads stdin and writes stdout. Also works with `--check`. |
+
+- Paths are files, directories or globs (`*` and `**`). Without `--check` or `--fix`, only a single file is accepted.
+- The language comes from the file name, or from `--format`. `--format` also applies to named files, but not to directories or globs. Stdin requires `--format`.
+- Directories and globs pick up supported files only. Symbolic links and the folders `.git`, `bin`, `obj` and `node_modules` are skipped while walking. A file named explicitly is always processed. Respecting `.gitignore` and a `.groomignore` comes later.
+- Exit codes: 0 success, 1 `--check` found changes, 2 error. A file that fails is reported, the others are still processed.
+- Files are read as UTF-8. A byte order mark is kept.
+- No color for now.
+- Libraries: `System.CommandLine` and `Microsoft.Extensions.FileSystemGlobbing`.
+- Must work as a formatter under dprint (process plugin), treefmt and pre-commit. `--stdin-filepath` may be added if an integration needs a file name for stdin.
+- Configuration (not in the first version, which uses built-in defaults): `.editorconfig`, searched in the file's folder and its parents until `root = true`, closer files winning per key. Custom keys cover what `.editorconfig` lacks, such as the style edition.
 - Later: a daemon or language-server mode for edit-time formatting. A Roslyn analyzer or code fix is the wrong tool for a whole-file formatter.
-- Distribution (later): a `dotnet tool` for current SDKs, plus self-contained single-file binaries for older projects and machines without the runtime.
+- Distribution (later): a `dotnet tool` (`Groom.Cli`) for current SDKs, plus self-contained single-file binaries for older projects and machines without the runtime.
 
 ## 11. Repository and process
 
@@ -177,7 +191,7 @@ Member and `using` ordering is a separate pass that works on the tree before pri
 - Dependabot is configured for `nuget` and `github-actions`.
 - CI must not publish anything yet. NuGet publishing will use Trusted Publishing (OIDC) from a release workflow gated by a `release` environment. This is set up later, when there is something to publish.
 - Release tags are `vX.Y.Z`. Versions will come from tags (MinVer or similar).
-- Layout: the solution and all projects, tests included, live under `src/`. Folders and project files have no prefix (`src/Core/Core.csproj`); `src/Directory.Build.props` prefixes the assembly name and root namespace with `Groom.`, except the CLI, whose assembly is `groom`. Docs and repository files stay in the root.
+- Layout: the solution and all projects, tests included, live under `src/`. Folders and project files have no prefix (`src/Core/Core.csproj`); `src/Directory.Build.props` prefixes the assembly name and root namespace with `Groom.`, including the CLI (`Groom.Cli`), whose command is `groom`. An assembly named `groom` would clash with `Groom.dll`, because assembly names are case-insensitive. Docs and repository files stay in the root.
 - Build: SDK .NET 11, pinned in `global.json`. Libraries target `netstandard2.0`; the CLI and tests target `net11.0`. Nullable reference types are on everywhere. Packages use central package management (`src/Directory.Packages.props`). Tests use xUnit v3 on Microsoft.Testing.Platform.
 - Warnings never fail local builds. They fail CI: `Directory.Build.props` sets `TreatWarningsAsErrors`, `ContinuousIntegrationBuild` and `Deterministic` only when `CI` is `true`.
 - CI runs on Ubuntu only for now. Windows is added when fixtures exist.
