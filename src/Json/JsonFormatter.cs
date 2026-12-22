@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Groom.Core;
 
 namespace Groom.Json;
@@ -14,9 +15,13 @@ internal sealed class JsonFormatter : Formatter
 
     public override string Format(string source, FormatOptions options)
     {
-        var parsed = Parser.Parse(source);
-        var doc = Printer.Print(parsed.Root, source);
-        var output = Renderer.Render(doc, options.Resolve(parsed.FirstEndOfLine));
-        return output;
+        var reader = new LookaheadReader(source);
+        var lexer = new Lexer(reader);
+        var parser = new Parser(lexer);
+        var node = parser.Parse();
+        var printer = new Printer(node, source);
+        var doc = printer.Print();
+        return Renderer.Render(doc, options.Resolve(reader.DetectedEndOfLine));
+
     }
 }

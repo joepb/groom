@@ -1,8 +1,0 @@
-<Project>
-
-  <!-- Internal copies of newer runtime types, for projects that target netstandard2.0. -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <Compile Include="$(MSBuildThisFileDirectory)Polyfills\*.cs" Link="Polyfills\%(Filename)%(Extension)" />
-  </ItemGroup>
-
-</Project>

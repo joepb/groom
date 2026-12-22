@@ -5,6 +5,9 @@ namespace Groom.Tests;
 
 public class FormatsTests
 {
+    private static string Format(string source, FormatOptions? options = null) =>
+        Formats.Json.Format(source, options ?? Formats.Json.DefaultOptions);
+
     [Theory]
     [InlineData("a.json")]
     [InlineData("appsettings.Development.json")]
@@ -29,7 +32,7 @@ public class FormatsTests
     [InlineData("[\n1\r\n]\r\n", "\n")]
     [InlineData("[1]\r\n", "\r\n")]
     public void AutoUsesTheFirstLineEndingOfTheSource(string source, string newLine) =>
-        Assert.Equal($"[{newLine}  1{newLine}]{newLine}", Formats.Json.Format(source));
+        Assert.Equal($"[{newLine}  1{newLine}]{newLine}", Format(source));
 
     [Fact]
     public void EveryFormatIsDetectedByEachOfItsExtensions()
@@ -43,11 +46,23 @@ public class FormatsTests
     }
 
     [Fact]
+    public void BadContentIsFormattedAsWritten() =>
+        Assert.Equal("[\n  01,\n  tru,\n  \"\\q\"\n]\n", Format("[01,tru,\"\\q\"]"));
+
+    [Fact]
+    public void BadStructureThrowsWithAPosition()
+    {
+        var error = Assert.ThrowsAny<FormattingException>(() => Format("[\n  1 2]"));
+
+        Assert.Equal((1, 4), (error.Line, error.Column));
+    }
+
+    [Fact]
     public void JsonDefaultsToAnIndentOfTwo() => Assert.Equal(2, Formats.Json.DefaultOptions.IndentSize);
 
     [Fact]
     public void AnExplicitLineEndingWins() =>
         Assert.Equal(
             "[\n  1\n]\n",
-            Formats.Json.Format("[\r\n1\r\n]", Formats.Json.DefaultOptions with { EndOfLine = EndOfLine.Lf }));
+            Format("[\r\n1\r\n]", Formats.Json.DefaultOptions with { EndOfLine = EndOfLine.Lf }));
 }

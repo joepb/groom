@@ -175,10 +175,17 @@ internal static class CliApp
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
                 var options = optionsFor(file.FullPath, file.Format);
-                if (!TryFormat(source.Text, file.Format, options, file.DisplayPath, context, out var formatted))
+
+                string formatted;
+                try
                 {
-                    failed = true;
+                    formatted = file.Format.Format(source.Text, options);
+                }
+                catch (FormattingException ex)
+                {
+                    context.Error.WriteLine($"{file.DisplayPath}:{ex.Line + 1}:{ex.Column + 1}: {ex.Message}");
                     Report(file.DisplayPath, "INVALID");
+                    failed = true;
                     continue;
                 }
 
@@ -243,11 +250,17 @@ internal static class CliApp
             var source = SourceFile.Read(buffer.ToArray());
 
             // Stdin takes the settings a file of this language would get in the working directory.
-            var options = OptionsSource(request, context)(
-                Path.Combine(context.WorkingDirectory, $"stdin{request.Format.Extensions[0]}"),
-                request.Format);
-            if (!TryFormat(source.Text, request.Format, options, name, context, out var formatted))
+            var filename = Path.Combine(context.WorkingDirectory, $"stdin{request.Format.Extensions[0]}");
+            var options = OptionsSource(request, context)(filename, request.Format);
+
+            string formatted;
+            try
             {
+                formatted = request.Format.Format(source.Text, options);
+            }
+            catch (FormattingException ex)
+            {
+                context.Error.WriteLine($"{name}:{ex.Line + 1}:{ex.Column + 1}: {ex.Message}");
                 if (request.Verbose)
                 {
                     context.WriteLine($"{name} [INVALID]");
@@ -291,23 +304,6 @@ internal static class CliApp
 
         var config = new EditorConfig(context.Error.WriteLine);
         return (path, format) => config.OptionsFor(path, format.DefaultOptions);
-    }
-
-    private static bool TryFormat(
-        string source, Formatter format, FormatOptions options, string name, CliContext context, out string formatted)
-    {
-        try
-        {
-            formatted = format.Format(source, options);
-            return true;
-        }
-        catch (PositionedException exception)
-        {
-            var (line, column) = TextPosition.Of(source, exception.Offset);
-            context.Error.WriteLine($"{name}:{line}:{column}: {exception.Message}");
-            formatted = "";
-            return false;
-        }
     }
 
     // A path that does not exist counts as a file, so that it is reported as missing.

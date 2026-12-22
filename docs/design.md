@@ -68,7 +68,7 @@ These checks run in the test suite, not as a step of formatting. The tests must 
 - A fragment must have balanced brackets: it never contains more closing than opening brackets, so indentation never goes below the base. The lexer checks this first (ignoring strings, characters, comments and inactive `#if` branches) and returns a clear error otherwise.
 - Every output line is indented at least `baseIndent`; the starting indentation counts toward the line width.
 - A generator that emits `namespace X {` and `}` in separate pieces should format the assembled file, not the pieces.
-- Invalid code throws a `PositionedException` carrying the offset and length of the problem. No partial output is returned. This holds for whole files as well as fragments.
+- Invalid code throws a `FormattingException` carrying the offset, line and column of the problem (line and column are zero-based). The first error stops the run and no partial output is returned. This holds for whole files as well as fragments.
 - **Open:** whether the outermost container of a fragment is forced to expand, as a document root is (`JSON-003`). A fragment may be inserted into a larger file. The caller has to say; the printer cannot tell from the tree. What a JSON fragment is has not been decided either.
 
 ## 7. Parser decision for C#
@@ -92,7 +92,7 @@ The parser is hand-written. Generating the AST node types and visitors from a co
 
 Purpose: exercise the whole pipeline (lex, parse, document, render, verify, CLI, perturbation test) on the smallest useful language. Its spec is tiny, and .NET projects carry `appsettings.json` and similar files.
 
-Scope: strict JSON as in RFC 8259. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. Apart from the line ending (section 1), there are no allowed input facts.
+Scope: JSON as in RFC 8259, checked for structure and not for content. Anything that is not punctuation or a string (numbers, `true`, `NaN`, a misspelled word) is kept as written, and so are bad escapes or control characters inside a string; checking those is the job of an editor or language server. An unterminated string is an error. Comments and trailing commas (which .NET configuration files allow) are rejected; they belong to JSONC, a separate language with its own lexer, to follow. Apart from the line ending (section 1), there are no allowed input facts.
 
 Layout rules. These are provisional: they are to be reviewed against real output. Numeric limits are constants in the code, not options. Examples use JSON's default indent of 2.
 
