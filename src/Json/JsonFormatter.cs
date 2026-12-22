@@ -19,7 +19,7 @@ internal sealed class JsonFormatter : Formatter
         var lexer = new Lexer(reader);
         var parser = new Parser(lexer);
         var node = parser.Parse();
-        var printer = new Printer(node, source);
+        var printer = new Printer(node);
         var doc = printer.Print();
         return Renderer.Render(doc, options.Resolve(reader.DetectedEndOfLine));
 

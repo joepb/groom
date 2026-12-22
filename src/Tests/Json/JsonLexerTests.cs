@@ -22,23 +22,24 @@ public class JsonLexerTests
             Assert.True(tokens.Count <= source.Length + 1, "lexer does not make progress");
 
             var token = lexer.Next();
-            var span = token.Span;
+            var span = token.Position;
             Assert.InRange(span.Offset, previousEnd, source.Length);
-            Assert.InRange(span.Offset + span.Length, 0, source.Length);
+            Assert.InRange(span.Offset + token.Content.Length, 0, source.Length);
+            Assert.Equal(source.Substring(span.Offset, token.Content.Length), token.Content);
             Assert.All(source[previousEnd..span.Offset], c => Assert.True(" \t\r\n".Contains(c), $"skipped {c}"));
             Assert.Equal(LineAndColumn(source, span.Offset), (span.Line, span.Column));
 
             if (token.Kind == TokenKind.EndOfFile)
             {
                 Assert.Equal(source.Length, span.Offset);
-                Assert.Equal(0, span.Length);
+                Assert.Equal(0, token.Content.Length);
                 tokens.Add((token.Kind, ""));
                 return tokens;
             }
 
-            Assert.True(span.Length > 0, "a token that is not EndOfFile must not be empty");
-            tokens.Add((token.Kind, source.Substring(span.Offset, span.Length)));
-            previousEnd = span.Offset + span.Length;
+            Assert.True(token.Content.Length > 0, "a token that is not EndOfFile must not be empty");
+            tokens.Add((token.Kind, token.Content));
+            previousEnd = span.Offset + token.Content.Length;
         }
     }
 
@@ -335,8 +336,8 @@ public class JsonLexerTests
     public void Positions_AreOnTheTokenAfterSkippedWhitespace()
     {
         var lexer = new Lexer(new LookaheadReader("\n  ab"));
-        var span = lexer.Next().Span;
-        Assert.Equal((3, 1, 2, 2), (span.Offset, span.Line, span.Column, span.Length));
+        var token = lexer.Next();
+        Assert.Equal((3, 1, 2, 2), (token.Position.Offset, token.Position.Line, token.Position.Column, token.Content.Length));
     }
 
     // ---- whole documents ----

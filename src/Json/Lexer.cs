@@ -20,13 +20,13 @@ internal sealed class Lexer
 
         return _reader.Peek() switch
         {
-            null => Emit(EndOfFile, 0),
-            '{' => Emit(BraceOpen, 1),
-            '}' => Emit(BraceClose, 1),
-            '[' => Emit(BracketOpen, 1),
-            ']' => Emit(BracketClose, 1),
-            ':' => Emit(Colon, 1),
-            ',' => Emit(Comma, 1),
+            null => Emit(EndOfFile, ""),
+            '{' => Emit(BraceOpen, "{"),
+            '}' => Emit(BraceClose, "}"),
+            '[' => Emit(BracketOpen, "["),
+            ']' => Emit(BracketClose, "]"),
+            ':' => Emit(Colon, ":"),
+            ',' => Emit(Comma, ","),
             '"' => LexString(),
             _ => LexLiteral(),
         };
@@ -38,7 +38,7 @@ internal sealed class Lexer
         int len = 1;
         while (_reader.Peek(len) is not (null or '"' or '{' or '}' or '[' or ']' or ',' or ':' or ' ' or '\t' or '\r' or '\n'))
             len++;
-        return Emit(Literal, len);
+        return Emit(Literal, _reader.GetString(len));
     }
 
     private Token LexString()
@@ -49,7 +49,7 @@ internal sealed class Lexer
             switch (_reader.Peek(len))
             {
                 case '"':
-                    return Emit(Literal, ++len);
+                    return Emit(Literal, _reader.GetString(len + 1));
                 case null or '\r' or '\n':
                     throw new LexerException("Unterminated string", this, len);
                 case '\\' when _reader.Peek(++len) is null or '\r' or '\n':
@@ -59,11 +59,16 @@ internal sealed class Lexer
         }
     }
 
-    private Token Emit(TokenKind kind, int len) => new(kind, _reader.Advance(len));
+    private Token Emit(TokenKind kind, string content)
+    {
+        var token = new Token(kind, _reader.Position, content);
+        _reader.Advance(content.Length);
+        return token;
+    }
 
     private sealed class LexerException : FormattingException
     {
-        public LexerException(string message, Lexer lexer, int length) : base(message, new Span(lexer._reader.Position, length))
+        public LexerException(string message, Lexer lexer, int length) : base(message, lexer._reader.Position, length)
         {
         }
     }

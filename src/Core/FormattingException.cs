@@ -4,13 +4,13 @@ namespace Groom.Core;
 
 public class FormattingException : Exception
 {
-    internal FormattingException(string message, Span span)
+    internal FormattingException(string message, Position position, int length)
         : base(message)
     {
-        Offset = span.Offset;
-        Line = span.Line;
-        Column = span.Column;
-        Length = span.Length;
+        Offset = position.Offset;
+        Line = position.Line;
+        Column = position.Column;
+        Length = length;
     }
 
     public int Offset { get; }
