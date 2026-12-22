@@ -12,7 +12,7 @@ public class JsonPrinterTests
     private static string Format(string source, int lineWidth = 120)
     {
         var root = new Parser(new Lexer(new LookaheadReader(source))).Parse();
-        var doc = new Printer(root, source).Print();
+        var doc = new Printer(root).Print();
 
         return Renderer.Render(doc, new FormatOptions
         {
@@ -48,7 +48,7 @@ public class JsonPrinterTests
 
         for (var token = lexer.Next(); token.Kind != TokenKind.EndOfFile; token = lexer.Next())
         {
-            tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
+            tokens.Add(token.Content);
         }
 
         return tokens;

@@ -18,9 +18,8 @@ internal sealed class LookaheadReader
         _source = source;
     }
 
-    public Span Advance(int length = 1)
+    public void Advance(int length = 1)
     {
-        var position = Position;
         for (int i = 0; i < length; i++)
         {
             var c = _source[_offset];
@@ -41,7 +40,6 @@ internal sealed class LookaheadReader
                 _column = 0;
             }
         }
-        return new(position, length);
     }
 
     public bool Matches(string match)
@@ -71,4 +69,6 @@ internal sealed class LookaheadReader
         }
         return pos;
     }
+
+    internal string GetString(int len) => _source.Substring(_offset, len);
 }

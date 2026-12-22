@@ -7,12 +7,10 @@ namespace Groom.Json;
 internal sealed class Printer
 {
     private readonly JsonNode _root;
-    private readonly string _source;
 
-    public Printer(JsonNode root, string source)
+    public Printer(JsonNode root)
     {
         _root = root;
-        _source = source;
     }
 
     public Doc Print()
@@ -24,7 +22,7 @@ internal sealed class Printer
     {
         return node switch
         {
-            JsonScalar s => Text(Slice(s.Span)),
+            JsonScalar s => Text(s.Literal),
             JsonObject o => PrintObject(o),
             JsonArray a => PrintArray(a)
         };
@@ -43,8 +41,8 @@ internal sealed class Printer
                 body.Add(Text(","));
                 body.Add(i >= 4 ? HardLine : Line);
             }
-            var (name, value) = node.Members[i];
-            body.Add(Concat(Text(Slice(name)), Text(": "), PrintNode(value)));
+            var (nameLiteral, value) = node.Members[i];
+            body.Add(Concat(Text(nameLiteral), Text(": "), PrintNode(value)));
         }
 
         return Group(Concat(
@@ -78,7 +76,4 @@ internal sealed class Printer
             Text("]")
         ));
     }
-
-    private string Slice(Span span) => _source.Substring(span.Offset, span.Length);
-
 }

@@ -22,13 +22,11 @@ public class JsonParserTests
 
     private static string Dump(JsonNode node, string source)
     {
-        string Text(Span span) => source.Substring(span.Offset, span.Length);
-
         return node switch
         {
-            JsonObject o => "{" + string.Join(",", o.Members.Select(m => Text(m.Span) + ":" + Dump(m.Value, source))) + "}",
+            JsonObject o => "{" + string.Join(",", o.Members.Select(m => m.NameLiteral + ":" + Dump(m.Value, source))) + "}",
             JsonArray a => "[" + string.Join(",", a.Items.Select(i => Dump(i, source))) + "]",
-            JsonScalar s => Text(s.Span),
+            JsonScalar s => s.Literal,
         };
     }
 

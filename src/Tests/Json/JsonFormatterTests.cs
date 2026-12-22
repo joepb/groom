@@ -59,7 +59,7 @@ public class JsonFormatterTests
 
         for (var token = lexer.Next(); token.Kind != TokenKind.EndOfFile; token = lexer.Next())
         {
-            tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
+            tokens.Add(token.Content);
         }
 
         return tokens;

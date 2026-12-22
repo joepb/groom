@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Groom.Core;
 
 namespace Groom.Json;
@@ -30,7 +31,7 @@ internal sealed class Parser
         Advance();
         return token.Kind switch
         {
-            TokenKind.Literal => new JsonScalar(token.Span),
+            TokenKind.Literal => new JsonScalar(token.Content!),
             TokenKind.BraceOpen => ParseObject(nesting),
             TokenKind.BracketOpen => ParseArray(nesting),
             TokenKind.EndOfFile => throw new ParserException("Unexpected end of file", token),
@@ -63,7 +64,7 @@ internal sealed class Parser
 
             var node = ParseNode(nesting);
 
-            members.Add(new JsonMember(name.Span, node));
+            members.Add(new JsonMember(name.Content!, node));
             switch (_current.Kind)
             {
                 case TokenKind.Comma:
@@ -111,40 +112,14 @@ internal sealed class Parser
 
     private sealed class ParserException : FormattingException
     {
-        public ParserException(string message, Token token) : base(message, token.Span)
+        public ParserException(string message, Token token) : base(message, token.Position, token.Content.Length)
         {
         }
     }
 }
 
-
-internal closed class JsonNode;
-
-sealed class JsonObject : JsonNode
-{
-    public IReadOnlyList<JsonMember> Members { get; }
-    public JsonObject(IEnumerable<JsonMember> members)
-    {
-        Members = [.. members];
-    }
-
-}
-sealed class JsonArray : JsonNode
-{
-    public IReadOnlyList<JsonNode> Items { get; }
-    public JsonArray(IEnumerable<JsonNode> items)
-    {
-        Items = [.. items];
-    }
-}
-
-sealed class JsonScalar : JsonNode
-{
-    public Span Span { get; }
-    public JsonScalar(Span span)
-    {
-        Span = span;
-    }
-}
-
-readonly record struct JsonMember(Span Span, JsonNode Value);
+internal closed record JsonNode;
+sealed record JsonObject(IReadOnlyList<JsonMember> Members) : JsonNode;
+sealed record JsonArray(IReadOnlyList<JsonNode> Items) : JsonNode;
+sealed record JsonScalar(string Literal) : JsonNode;
+readonly record struct JsonMember(string NameLiteral, JsonNode Value);
