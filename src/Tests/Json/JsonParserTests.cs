@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Groom.Core;
 using Groom.Json;
@@ -9,27 +8,17 @@ namespace Groom.Tests.Json;
 
 public class JsonParserTests
 {
-    private readonly record struct Reported(DiagnosticSeverity Severity, int Offset, int Length);
-
-    private static (JsonNode? Root, EndOfLine? EndOfLine, List<Reported> Diagnostics) Run(string source)
+    private static JsonNode Run(string source, out EndOfLine? endOfLine)
     {
-        var diagnostics = new List<Reported>();
-        var root = Parser.Parse(
-            source,
-            (severity, _, span) => diagnostics.Add(new Reported(severity, span.Offset, span.Length)),
-            out var endOfLine);
-        return (root, endOfLine, diagnostics);
+        var reader = new LookaheadReader(source);
+        var root = new Parser(new Lexer(reader)).Parse();
+        endOfLine = reader.DetectedEndOfLine;
+        return root;
     }
 
     // Writes the tree back without any whitespace, so a whole tree can be compared as one string.
     // Scalars and member names come from the source through their spans.
-    private static string Parse(string source)
-    {
-        var (root, _, diagnostics) = Run(source);
-        Assert.Empty(diagnostics);
-        Assert.NotNull(root);
-        return Dump(root, source);
-    }
+    private static string Parse(string source) => Dump(Run(source, out _), source);
 
     private static string Dump(JsonNode node, string source)
     {
@@ -43,14 +32,8 @@ public class JsonParserTests
         };
     }
 
-    // No tree, and the first thing reported as an error.
-    private static Reported FirstError(string source)
-    {
-        var (root, _, diagnostics) = Run(source);
-        Assert.Null(root);
-        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        return diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
-    }
+    private static FormattingException Fails(string source) =>
+        Assert.ThrowsAny<FormattingException>(() => Run(source, out _));
 
     // Scalars
 
@@ -65,6 +48,20 @@ public class JsonParserTests
     [InlineData("false")]
     [InlineData("null")]
     public void AScalarIsAValidDocumentAndKeptAsWritten(string source) => Assert.Equal(source, Parse(source));
+
+    // Groom does not check content, so whatever is not structure is a scalar.
+    [Theory]
+    [InlineData("01")]
+    [InlineData("tru")]
+    [InlineData("NaN")]
+    [InlineData("\"a\tb\"")]
+    [InlineData("\"\\q\"")]
+    public void BadContentIsKeptAsWritten(string source) => Assert.Equal(source, Parse(source));
+
+    [Theory]
+    [InlineData("[01,tru]")]
+    [InlineData("{\"a\":+1,\"b\":\"\\q\"}")]
+    public void BadContentInsideContainersIsKept(string source) => Assert.Equal(source, Parse(source));
 
     // Arrays and objects
 
@@ -130,8 +127,6 @@ public class JsonParserTests
     [InlineData("{\"a\":1,}")]
     [InlineData("{\"a\":1 \"b\":2}")]
     // members
-    [InlineData("{a:1}")]
-    [InlineData("{1:2}")]
     [InlineData("{\"a\" 1}")]
     [InlineData("{\"a\",1}")]
     [InlineData("{\"a\"::1}")]
@@ -141,28 +136,17 @@ public class JsonParserTests
     [InlineData("1 2")]
     [InlineData("{} {}")]
     [InlineData("[],")]
-    // things the lexer rejects
-    [InlineData("tru")]
-    [InlineData("\"open")]
-    [InlineData("['a']")]
     [InlineData("[1] // comment")]
-    public void InvalidInputIsRejected(string source) => FirstError(source);
-
-    // Bad content in a sound structure is kept, with a warning.
-    [Theory]
-    [InlineData("01")]
-    [InlineData("[1.]")]
-    [InlineData("{\"a\":+1}")]
-    [InlineData("\"a\tb\"")]
-    [InlineData("{\"\\q\":1}")]
-    public void BadContentIsAcceptedWithAWarning(string source)
-    {
-        var (root, _, diagnostics) = Run(source);
-
-        Assert.NotNull(root);
-        Assert.Equal(source, Dump(root, source));
-        Assert.Equal(DiagnosticSeverity.Warning, Assert.Single(diagnostics).Severity);
-    }
+    // a string right behind another value
+    [InlineData("1\"a\"")]
+    [InlineData("[1\"a\"]")]
+    [InlineData("{\"k\":1\"a\"}")]
+    [InlineData("{k\"a\":1}")]
+    [InlineData("1\"a")]
+    // the one thing the lexer rejects
+    [InlineData("\"open")]
+    [InlineData("[\"open]")]
+    public void InvalidInputIsRejected(string source) => Fails(source);
 
     [Theory]
     [InlineData("", 0)]
@@ -170,15 +154,32 @@ public class JsonParserTests
     [InlineData("{\"a\":1", 6)]
     [InlineData("{\"a\":", 5)]
     public void AMissingEndIsReportedAtTheEnd(string source, int offset) =>
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, offset, 0), FirstError(source));
+        Assert.Equal(offset, Fails(source).Offset);
 
     [Theory]
-    [InlineData("[1 2]", 3, 1)]
-    [InlineData("[1,]", 3, 1)]
-    [InlineData("{\"a\" 1}", 5, 1)]
-    [InlineData("{} {}", 3, 1)]
-    public void AnUnexpectedTokenIsReportedWhereItIs(string source, int offset, int length) =>
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, offset, length), FirstError(source));
+    [InlineData("[1 2]", 3)]
+    [InlineData("[1,]", 3)]
+    [InlineData("{\"a\" 1}", 5)]
+    [InlineData("{} {}", 3)]
+    public void AnUnexpectedTokenIsReportedWhereItIs(string source, int offset) =>
+        Assert.Equal(offset, Fails(source).Offset);
+
+    [Fact]
+    public void TheErrorCarriesLineAndColumn()
+    {
+        // The 2 is the first character that does not belong: line 1, column 4, both zero-based.
+        var error = Fails("[\n  1 2]");
+
+        Assert.Equal((6, 1, 4), (error.Offset, error.Line, error.Column));
+    }
+
+    [Fact]
+    public void ALexerErrorSurfacesThroughTheParser()
+    {
+        var error = Fails("[1,\n  \"open]");
+
+        Assert.Equal((1, 2), (error.Line, error.Column));
+    }
 
     // Nesting
 
@@ -199,12 +200,12 @@ public class JsonParserTests
             string.Concat(Enumerable.Repeat(open, depth)) + value + string.Concat(Enumerable.Repeat(close, depth));
 
         Assert.Equal(Nested(512), Parse(Nested(512)));
-        FirstError(Nested(513));
+        Fails(Nested(513));
     }
 
     // Deep enough to need a limit, shallow enough not to crash the test run without one.
     [Fact]
-    public void ExcessiveNestingIsRejected() => FirstError(new string('[', 1000) + new string(']', 1000));
+    public void ExcessiveNestingIsRejected() => Fails(new string('[', 1000) + new string(']', 1000));
 
     [Theory]
     [InlineData("[1]", null)]
@@ -212,6 +213,10 @@ public class JsonParserTests
     [InlineData("[\r\n1\n]", EndOfLine.CrLf)]
     [InlineData("[\r1]", EndOfLine.Cr)]
     [InlineData("[1]\r\n", EndOfLine.CrLf)]
-    public void TheFirstLineEndingIsReported(string source, EndOfLine? expected) =>
-        Assert.Equal(expected, Run(source).EndOfLine);
+    public void TheFirstLineEndingIsReported(string source, EndOfLine? expected)
+    {
+        Run(source, out var endOfLine);
+
+        Assert.Equal(expected, endOfLine);
+    }
 }

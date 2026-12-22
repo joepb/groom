@@ -35,8 +35,7 @@ public class JsonFormatterTests
             TrimTrailingWhitespace = true,
         };
 
-        Assert.True(new JsonFormatter().TryFormat(source, options, (_, message, _) => Assert.Fail(message), out var output));
-        return output;
+        return new JsonFormatter().Format(source, options);
     }
 
     private static string Generate(Random random, int depth)
@@ -55,15 +54,12 @@ public class JsonFormatterTests
 
     private static List<string> Tokens(string source)
     {
-        var lexer = new Lexer(source, (_, message, _) => Assert.Fail(message));
+        var lexer = new Lexer(new LookaheadReader(source));
         var tokens = new List<string>();
 
         for (var token = lexer.Next(); token.Kind != TokenKind.EndOfFile; token = lexer.Next())
         {
-            if (token.Kind is not (TokenKind.Whitespace or TokenKind.NewLine))
-            {
-                tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
-            }
+            tokens.Add(source.Substring(token.Span.Offset, token.Span.Length));
         }
 
         return tokens;

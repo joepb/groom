@@ -175,10 +175,17 @@ internal static class CliApp
             {
                 var source = SourceFile.Read(File.ReadAllBytes(file.FullPath));
                 var options = optionsFor(file.FullPath, file.Format);
-                if (!file.Format.TryFormat(source.Text, options, DiagnosticLogger(context, file.DisplayPath), out var formatted))
+
+                string formatted;
+                try
                 {
-                    failed = true;
+                    formatted = file.Format.Format(source.Text, options);
+                }
+                catch (FormattingException ex)
+                {
+                    context.Error.WriteLine($"{file.DisplayPath}:{ex.Line + 1}:{ex.Column + 1}: {ex.Message}");
                     Report(file.DisplayPath, "INVALID");
+                    failed = true;
                     continue;
                 }
 
@@ -245,8 +252,15 @@ internal static class CliApp
             // Stdin takes the settings a file of this language would get in the working directory.
             var filename = Path.Combine(context.WorkingDirectory, $"stdin{request.Format.Extensions[0]}");
             var options = OptionsSource(request, context)(filename, request.Format);
-            if (!request.Format.TryFormat(source.Text, options, DiagnosticLogger(context, name), out var formatted))
+
+            string formatted;
+            try
             {
+                formatted = request.Format.Format(source.Text, options);
+            }
+            catch (FormattingException ex)
+            {
+                context.Error.WriteLine($"{name}:{ex.Line + 1}:{ex.Column + 1}: {ex.Message}");
                 if (request.Verbose)
                 {
                     context.WriteLine($"{name} [INVALID]");
@@ -280,18 +294,6 @@ internal static class CliApp
             return ExitCode.Error;
         }
     }
-
-    private static DiagnosticCallback DiagnosticLogger(CliContext context, string path) =>
-        (severity, message, span) =>
-        {
-            var prefix = severity switch
-            {
-                DiagnosticSeverity.Warning => "warning",
-                DiagnosticSeverity.Error => "error",
-                _ => throw new InvalidOperationException(),
-            };
-            context.Error.WriteLine($"{path}:{span.Line + 1}:{span.Column + 1}: {prefix}: {message}");
-        };
 
     private static Func<string, Formatter, FormatOptions> OptionsSource(Request request, CliContext context)
     {

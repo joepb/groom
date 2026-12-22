@@ -8,21 +8,14 @@ namespace Groom.Tests.Json;
 
 public class JsonLexerTests
 {
-    private readonly record struct Reported(DiagnosticSeverity Severity, int Offset, int Length);
-
     // Lexes the whole source. Every test goes through here, so each one also checks that the tokens
-    // are contiguous, cover the source exactly and stay inside it (no overrun, no gaps), and that
-    // lines and columns agree with the offsets.
-    private static (List<(TokenKind Kind, string Text)> Tokens, List<Reported> Diagnostics) Lex(string source)
+    // come in order without overlapping, that only whitespace is left out between them, and that
+    // the line and column of every token agree with its offset.
+    private static List<(TokenKind Kind, string Text)> Lex(string source)
     {
-        var diagnostics = new List<Reported>();
-        var lexer = new Lexer(source, (severity, _, span) =>
-        {
-            Assert.Equal(LineAndColumn(source, span.Offset), (span.Line, span.Column));
-            diagnostics.Add(new Reported(severity, span.Offset, span.Length));
-        });
+        var lexer = new Lexer(new LookaheadReader(source));
         var tokens = new List<(TokenKind, string)>();
-        var expectedStart = 0;
+        var previousEnd = 0;
 
         while (true)
         {
@@ -30,8 +23,9 @@ public class JsonLexerTests
 
             var token = lexer.Next();
             var span = token.Span;
-            Assert.Equal(expectedStart, span.Offset);
+            Assert.InRange(span.Offset, previousEnd, source.Length);
             Assert.InRange(span.Offset + span.Length, 0, source.Length);
+            Assert.All(source[previousEnd..span.Offset], c => Assert.True(" \t\r\n".Contains(c), $"skipped {c}"));
             Assert.Equal(LineAndColumn(source, span.Offset), (span.Line, span.Column));
 
             if (token.Kind == TokenKind.EndOfFile)
@@ -39,12 +33,12 @@ public class JsonLexerTests
                 Assert.Equal(source.Length, span.Offset);
                 Assert.Equal(0, span.Length);
                 tokens.Add((token.Kind, ""));
-                return (tokens, diagnostics);
+                return tokens;
             }
 
             Assert.True(span.Length > 0, "a token that is not EndOfFile must not be empty");
             tokens.Add((token.Kind, source.Substring(span.Offset, span.Length)));
-            expectedStart += span.Length;
+            previousEnd = span.Offset + span.Length;
         }
     }
 
@@ -65,32 +59,20 @@ public class JsonLexerTests
         return (line, offset - lineStart);
     }
 
-    // Lexes without any diagnostic.
     private static void AssertTokens(string source, params (TokenKind Kind, string Text)[] expected)
     {
         var all = new List<(TokenKind, string)>(expected) { (TokenKind.EndOfFile, "") };
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Empty(diagnostics);
-        Assert.Equal(all, tokens);
+        Assert.Equal(all, Lex(source));
     }
 
-    // The whole source is one token, with one diagnostic.
-    private static void AssertOneToken(
-        string source, TokenKind kind, DiagnosticSeverity severity, int offset, int length)
+    private static void AssertLiteral(string source) => AssertTokens(source, (TokenKind.Literal, source));
+
+    // Where a string starts: that is where an unterminated one is reported.
+    private static void AssertUnterminated(string source, int offset, int line, int column)
     {
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Equal([(kind, source), (TokenKind.EndOfFile, "")], tokens);
-        Assert.Equal(new Reported(severity, offset, length), Assert.Single(diagnostics));
+        var error = Assert.ThrowsAny<FormattingException>(() => Lex(source));
+        Assert.Equal((offset, line, column), (error.Offset, error.Line, error.Column));
     }
-
-    private static void AssertUnknown(string source) =>
-        AssertOneToken(source, TokenKind.Error, DiagnosticSeverity.Error, 0, source.Length);
-
-    private static void AssertBadNumber(string source) =>
-        AssertOneToken(source, TokenKind.Number, DiagnosticSeverity.Warning, 0, source.Length);
-
-    private static void AssertUnterminated(string source) =>
-        AssertOneToken(source, TokenKind.Error, DiagnosticSeverity.Error, 0, source.Length);
 
     // TokenKind is internal and xUnit test classes must be public, so theories pass kinds by name.
 
@@ -117,126 +99,136 @@ public class JsonLexerTests
     [Fact]
     public void EndOfFile_IsRepeatable()
     {
-        var lexer = new Lexer("", (_, message, _) => Assert.Fail(message));
+        var lexer = new Lexer(new LookaheadReader(""));
         Assert.Equal(TokenKind.EndOfFile, lexer.Next().Kind);
         Assert.Equal(TokenKind.EndOfFile, lexer.Next().Kind);
     }
 
-    // ---- whitespace and newlines ----
+    // ---- whitespace ----
 
     [Theory]
     [InlineData(" ")]
     [InlineData("\t")]
-    [InlineData("   ")]
     [InlineData(" \t \t")]
-    public void Whitespace_IsOneToken(string source)
-    {
-        AssertTokens(source, (TokenKind.Whitespace, source));
-    }
-
-    [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
     [InlineData("\r")]
-    public void NewLine_IsOneToken(string source)
+    [InlineData(" \t\n  \r\n\r\r\n")]
+    public void Whitespace_IsNotATokenAndEndsAtTheEnd(string source)
     {
-        AssertTokens(source, (TokenKind.NewLine, source));
+        AssertTokens(source);
     }
 
     [Fact]
-    public void NewLines_AreSeparateTokens()
+    public void Whitespace_BetweenTokensIsSkipped()
     {
         AssertTokens(
-            "\r\n\r\n",
-            (TokenKind.NewLine, "\r\n"),
-            (TokenKind.NewLine, "\r\n"));
-        AssertTokens(
-            "\n\r",
-            (TokenKind.NewLine, "\n"),
-            (TokenKind.NewLine, "\r"));
-        AssertTokens(
-            "\r\r\n",
-            (TokenKind.NewLine, "\r"),
-            (TokenKind.NewLine, "\r\n"));
+            " [ \t1\r\n,\n2\r]  ",
+            (TokenKind.BracketOpen, "["),
+            (TokenKind.Literal, "1"),
+            (TokenKind.Comma, ","),
+            (TokenKind.Literal, "2"),
+            (TokenKind.BracketClose, "]"));
     }
 
-    [Fact]
-    public void WhitespaceAndNewLines_Alternate()
-    {
-        AssertTokens(
-            " \t\n  \r\n",
-            (TokenKind.Whitespace, " \t"),
-            (TokenKind.NewLine, "\n"),
-            (TokenKind.Whitespace, "  "),
-            (TokenKind.NewLine, "\r\n"));
-    }
-
-    // ---- literals ----
+    // ---- literals: everything that is not punctuation, whitespace or a string ----
 
     [Theory]
-    [InlineData("true", "True")]
-    [InlineData("false", "False")]
-    [InlineData("null", "Null")]
-    public void Literals(string source, string kind)
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("null")]
+    [InlineData("0")]
+    [InlineData("-0")]
+    [InlineData("12")]
+    [InlineData("-1.50")]
+    [InlineData("1E+5")]
+    [InlineData("123456789012345678901234567890")]
+    public void Literals_Valid(string source)
     {
-        AssertTokens(source, (Enum.Parse<TokenKind>(kind), source));
+        AssertLiteral(source);
     }
 
-    [Theory]
-    [InlineData("true", "True")]
-    [InlineData("false", "False")]
-    [InlineData("null", "Null")]
-    public void Literals_EndAtAnyNonWordCharacter(string literal, string kind)
-    {
-        var expected = Enum.Parse<TokenKind>(kind);
-        foreach (var next in new[] { ",", "]", "}", ":", " ", "\n" })
-        {
-            // The trailing 1 makes sure the lexer looks at the character right after the literal,
-            // not one position further.
-            var (tokens, diagnostics) = Lex(literal + next + "1");
-            Assert.Empty(diagnostics);
-            Assert.Equal((expected, literal), tokens[0]);
-            Assert.Equal(next, tokens[1].Text);
-        }
-    }
-
-    [Theory]
-    [InlineData("[true,1]")]
-    [InlineData("[false,1]")]
-    [InlineData("[null,1]")]
-    [InlineData("{\"a\":true,\"b\":1}")]
-    public void Literals_BeforeNumbersAndStrings(string source)
-    {
-        Assert.Empty(Lex(source).Diagnostics);
-    }
-
+    // Groom does not validate content: whatever is not structure is kept as written.
     [Theory]
     [InlineData("tru")]
-    [InlineData("fals")]
-    [InlineData("nul")]
     [InlineData("True")]
     [InlineData("NULL")]
-    public void Literals_IncompleteOrWrongCase_AreErrors(string source)
+    [InlineData("01")]
+    [InlineData("+1")]
+    [InlineData(".5")]
+    [InlineData("1.")]
+    [InlineData("1.5.2")]
+    [InlineData("0x1F")]
+    [InlineData("NaN")]
+    [InlineData("-Infinity")]
+    [InlineData("12abc")]
+    [InlineData("@")]
+    [InlineData("'a'")]
+    [InlineData("//")]
+    [InlineData("é€😀")]
+    [InlineData("a\0b")]
+    public void Literals_Anything_IsOneToken(string source)
     {
-        AssertUnknown(source);
+        AssertLiteral(source);
     }
 
     [Theory]
-    [InlineData("trueabc")]
-    [InlineData("null1")]
-    [InlineData("falsey")]
-    public void Literals_FollowedByWordCharacters_AreOneError(string source)
+    [InlineData(",", "Comma")]
+    [InlineData("]", "BracketClose")]
+    [InlineData("}", "BraceClose")]
+    [InlineData(":", "Colon")]
+    public void Literal_EndsAtPunctuation(string next, string kind)
     {
-        AssertUnknown(source);
+        // The trailing 1 makes sure the lexer looks at the character right after the literal,
+        // not one position further.
+        AssertTokens(
+            "abc" + next + "1",
+            (TokenKind.Literal, "abc"),
+            (Enum.Parse<TokenKind>(kind), next),
+            (TokenKind.Literal, "1"));
     }
 
-    // ---- strings ----
+    // A quote starts a string, even right behind a literal. The parser rejects the two values in a row.
+    [Fact]
+    public void Literal_EndsAtAQuote()
+    {
+        AssertTokens("abc\"def\"", (TokenKind.Literal, "abc"), (TokenKind.Literal, "\"def\""));
+    }
+
+    [Fact]
+    public void Literal_FollowedByAnUnterminatedString_IsAnErrorAtTheQuote()
+    {
+        AssertUnterminated("abc\"def", 3, 0, 3);
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\t")]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void Literal_EndsAtWhitespace(string next)
+    {
+        AssertTokens("abc" + next + "1", (TokenKind.Literal, "abc"), (TokenKind.Literal, "1"));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("true")]
+    [InlineData("a\0b")]
+    public void Literal_AtTheEndOfTheSource_IsComplete(string source)
+    {
+        AssertLiteral(source);
+    }
+
+    // ---- strings: one literal, from quote to quote ----
 
     [Theory]
     [InlineData("\"\"")]
     [InlineData("\"abc\"")]
     [InlineData("\"a b\"")]
     [InlineData("\"é€😀\"")]
+    [InlineData("\"{[,:]}\"")]
     [InlineData("\"a\\\"b\"")]
     [InlineData("\"a\\\\\"")]
     [InlineData("\"\\/\\b\\f\\n\\r\\t\"")]
@@ -244,7 +236,23 @@ public class JsonLexerTests
     [InlineData("\"\\uD83D\\uDE00\"")]
     public void Strings_Valid(string source)
     {
-        AssertTokens(source, (TokenKind.QuotedString, source));
+        AssertLiteral(source);
+    }
+
+    // Content is not checked: bad escapes and raw control characters are kept as written.
+    [Theory]
+    [InlineData("\"a\tb\"")]
+    [InlineData("\"a\u0001b\"")]
+    [InlineData("\"a\0b\"")]
+    [InlineData("\"\\q\"")]
+    [InlineData("\"\\x41\"")]
+    [InlineData("\"\\u\"")]
+    [InlineData("\"\\u12G4\"")]
+    [InlineData("\"\\ \"")]
+    [InlineData("\"a\\qb\\nc\"")]
+    public void Strings_BadContent_IsKept(string source)
+    {
+        AssertLiteral(source);
     }
 
     [Fact]
@@ -252,288 +260,83 @@ public class JsonLexerTests
     {
         AssertTokens(
             "\"a\":\"b\"",
-            (TokenKind.QuotedString, "\"a\""),
+            (TokenKind.Literal, "\"a\""),
             (TokenKind.Colon, ":"),
-            (TokenKind.QuotedString, "\"b\""));
+            (TokenKind.Literal, "\"b\""));
     }
+
+    [Fact]
+    public void String_EscapedBackslashBeforeClosingQuote_EndsTheString()
+    {
+        AssertTokens(
+            "\"a\\\\\":1",
+            (TokenKind.Literal, "\"a\\\\\""),
+            (TokenKind.Colon, ":"),
+            (TokenKind.Literal, "1"));
+    }
+
+    [Fact]
+    public void String_EscapedQuote_DoesNotEndTheString()
+    {
+        AssertTokens("\"a\\\"]\"", (TokenKind.Literal, "\"a\\\"]\""));
+    }
+
+    // ---- unterminated strings: the one thing the lexer rejects ----
 
     [Theory]
     [InlineData("\"")]
     [InlineData("\"abc")]
     [InlineData("\"abc\\\"")]
-    public void String_Unterminated_IsErrorToEndOfInput(string source)
-    {
-        AssertUnterminated(source);
-    }
-
-    [Theory]
     [InlineData("\"abc\\")]
     [InlineData("\"\\")]
-    public void String_EndingInBackslash_IsErrorWithinTheSource(string source)
+    [InlineData("\"\\u1234")]
+    public void String_Unterminated_IsAnErrorAtItsStart(string source)
     {
-        AssertUnterminated(source);
+        AssertUnterminated(source, 0, 0, 0);
     }
 
     [Theory]
-    [InlineData("\"abc\ndef\"", 4)]
-    [InlineData("\"abc\r\ndef\"", 4)]
-    [InlineData("\"abc\rdef\"", 4)]
-    public void String_StopsAtLineBreak(string source, int length)
+    [InlineData("\"abc\ndef\"")]
+    [InlineData("\"abc\r\ndef\"")]
+    [InlineData("\"abc\rdef\"")]
+    public void String_StopsAtLineBreak(string source)
     {
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Equal((TokenKind.Error, source[..length]), tokens[0]);
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, 0, length), diagnostics[0]);
-    }
-
-    [Theory]
-    [InlineData("\"a\tb\"")]
-    [InlineData("\"a\u0001b\"")]
-    [InlineData("\"a\0b\"")]
-    public void String_RawControlCharacter_IsAWarning(string source)
-    {
-        AssertOneToken(source, TokenKind.QuotedString, DiagnosticSeverity.Warning, 2, 1);
-    }
-
-    // ---- string escapes ----
-
-    [Theory]
-    [InlineData("\"\\\"\"")]
-    [InlineData("\"\\\\\"")]
-    [InlineData("\"\\/\"")]
-    [InlineData("\"\\b\"")]
-    [InlineData("\"\\f\"")]
-    [InlineData("\"\\n\"")]
-    [InlineData("\"\\r\"")]
-    [InlineData("\"\\t\"")]
-    public void Escape_Simple_IsValid(string source)
-    {
-        AssertTokens(source, (TokenKind.QuotedString, source));
-    }
-
-    [Theory]
-    [InlineData("\"\\u0000\"")]
-    [InlineData("\"\\u00e9\"")]
-    [InlineData("\"\\u00E9\"")]
-    [InlineData("\"\\uabcd\"")]
-    [InlineData("\"\\uABCD\"")]
-    [InlineData("\"\\uaBcD\"")]
-    [InlineData("\"\\uFFFF\"")]
-    [InlineData("\"\\u0041BC\"")]
-    [InlineData("\"\\uD83D\\uDE00\"")]
-    [InlineData("\"\\\\u12\"")]
-    public void Escape_Unicode_IsValid(string source)
-    {
-        AssertTokens(source, (TokenKind.QuotedString, source));
-    }
-
-    [Theory]
-    [InlineData("\"\\q\"", 1, 2)]
-    [InlineData("\"\\a\"", 1, 2)]
-    [InlineData("\"\\0\"", 1, 2)]
-    [InlineData("\"\\x41\"", 1, 2)]
-    [InlineData("\"\\ \"", 1, 2)]
-    [InlineData("\"\\U00e9\"", 1, 2)]
-    [InlineData("\"\\u\"", 1, 3)]
-    [InlineData("\"\\u1\"", 1, 4)]
-    [InlineData("\"\\u12\"", 1, 5)]
-    [InlineData("\"\\u123\"", 1, 6)]
-    [InlineData("\"\\u12G4\"", 1, 5)]
-    [InlineData("\"\\uZZZZ\"", 1, 3)]
-    [InlineData("\"\\u 123\"", 1, 3)]
-    [InlineData("\"a\\qb\\nc\"", 2, 2)]
-    public void Escape_Invalid_IsAWarning(string source, int offset, int length)
-    {
-        AssertOneToken(source, TokenKind.QuotedString, DiagnosticSeverity.Warning, offset, length);
-    }
-
-    [Theory]
-    [InlineData("\"\\u", 2)]
-    [InlineData("\"\\u1", 3)]
-    [InlineData("\"\\u12", 4)]
-    [InlineData("\"\\u123", 5)]
-    [InlineData("\"\\q", 2)]
-    public void Escape_CutOffByEndOfInput_IsReportedBeforeTheUnterminatedString(string source, int length)
-    {
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Equal((TokenKind.Error, source), tokens[0]);
-        Assert.Equal(
-            [
-                new Reported(DiagnosticSeverity.Warning, 1, length),
-                new Reported(DiagnosticSeverity.Error, 0, source.Length),
-            ],
-            diagnostics);
-    }
-
-    [Fact]
-    public void Escape_CompleteButUnterminated_IsAnUnterminatedString()
-    {
-        AssertUnterminated("\"\\u1234");
+        AssertUnterminated(source, 0, 0, 0);
     }
 
     [Theory]
     [InlineData("\"a\\\nb\"")]
     [InlineData("\"a\\\r\nb\"")]
     [InlineData("\"a\\\rb\"")]
-    public void Escape_BeforeLineBreak_IsAnUnterminatedString(string source)
+    public void String_EscapeBeforeLineBreak_IsUnterminated(string source)
     {
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Equal((TokenKind.Error, source[..3]), tokens[0]);
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, 0, 3), diagnostics[0]);
+        AssertUnterminated(source, 0, 0, 0);
     }
 
     [Fact]
-    public void Escape_UnicodeCutOffByLineBreak_IsReportedBeforeTheUnterminatedString()
+    public void String_Unterminated_IsReportedWhereItStartsOnALaterLine()
     {
-        var (_, diagnostics) = Lex("\"\\u12\n\"");
-        Assert.Equal(new Reported(DiagnosticSeverity.Warning, 1, 4), diagnostics[0]);
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, 0, 5), diagnostics[1]);
+        // "[" 0, "\r\n" 1-2, two spaces 3-4, the quote at offset 5.
+        AssertUnterminated("[\r\n  \"abc", 5, 1, 2);
+    }
+
+    // ---- positions ----
+
+    [Fact]
+    public void Positions_FollowAllThreeLineEndings()
+    {
+        // Lex checks every token against an independent count; the second line starts after the
+        // lone CR and the third after the LF.
+        var tokens = Lex("[1,\r\n 2,\r3\n]");
+        Assert.Equal(8, tokens.Count);
     }
 
     [Fact]
-    public void Escape_BeforeNul_IsAnInvalidEscape()
+    public void Positions_AreOnTheTokenAfterSkippedWhitespace()
     {
-        // A real NUL after a backslash is not the end of the input.
-        AssertOneToken("\"\\\0\"", TokenKind.QuotedString, DiagnosticSeverity.Warning, 1, 2);
-    }
-
-    [Fact]
-    public void Escape_EscapedBackslashBeforeClosingQuote_EndsTheString()
-    {
-        AssertTokens(
-            "\"a\\\\\":1",
-            (TokenKind.QuotedString, "\"a\\\\\""),
-            (TokenKind.Colon, ":"),
-            (TokenKind.Number, "1"));
-    }
-
-    [Fact]
-    public void Diagnostic_InAStringOnALaterLine_HasThatLine()
-    {
-        // Lex checks the line and column of every diagnostic against its offset.
-        var (_, diagnostics) = Lex("[\r\n  \"a\tb\",\r  \"\\q\"\n]");
-        Assert.Equal(2, diagnostics.Count);
-    }
-
-    // ---- numbers ----
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("-0")]
-    [InlineData("7")]
-    [InlineData("12")]
-    [InlineData("-5")]
-    [InlineData("10")]
-    [InlineData("1.5")]
-    [InlineData("0.5")]
-    [InlineData("-0.5")]
-    [InlineData("1e5")]
-    [InlineData("1E5")]
-    [InlineData("1e+5")]
-    [InlineData("1e-5")]
-    [InlineData("0e0")]
-    [InlineData("-0.5e-3")]
-    [InlineData("1.0E10")]
-    [InlineData("123456789012345678901234567890")]
-    public void Numbers_Valid(string source)
-    {
-        AssertTokens(source, (TokenKind.Number, source));
-    }
-
-    [Theory]
-    [InlineData("00")]
-    [InlineData("01")]
-    [InlineData("-01")]
-    [InlineData("1.")]
-    [InlineData("-")]
-    [InlineData("1e")]
-    [InlineData("1E")]
-    [InlineData("1e+")]
-    [InlineData("1e-")]
-    [InlineData("+1")]
-    [InlineData(".5")]
-    [InlineData("-.5")]
-    [InlineData("-e5")]
-    [InlineData("1.5.2")]
-    [InlineData("1e5.5")]
-    [InlineData("1e5e5")]
-    [InlineData("1-2")]
-    [InlineData("1+2")]
-    public void Numbers_Invalid_AreOneWarningForTheWholeRun(string source)
-    {
-        AssertBadNumber(source);
-    }
-
-    [Theory]
-    [InlineData("-,")]
-    [InlineData("- ")]
-    [InlineData("-]")]
-    [InlineData("-}")]
-    [InlineData("-\n")]
-    [InlineData("-\"")]
-    public void Number_SignWithoutDigit_IsAWarningEvenBeforeAnotherToken(string source)
-    {
-        var (tokens, diagnostics) = Lex(source);
-        Assert.Equal((TokenKind.Number, "-"), tokens[0]);
-        Assert.Equal(new Reported(DiagnosticSeverity.Warning, 0, 1), diagnostics[0]);
-    }
-
-    [Theory]
-    [InlineData("12abc")]
-    [InlineData("0x1F")]
-    [InlineData("1e5x")]
-    [InlineData("-1a")]
-    [InlineData("1.5f")]
-    [InlineData("7true")]
-    public void Number_FollowedByLetters_IsOneWarningForTheWholeWord(string source)
-    {
-        AssertBadNumber(source);
-    }
-
-    [Theory]
-    [InlineData("e5")]
-    [InlineData("else")]
-    [InlineData("extra1")]
-    [InlineData("E5x")]
-    [InlineData("exp")]
-    [InlineData("e")]
-    [InlineData("E")]
-    public void Word_StartingWithE_IsOneError(string source)
-    {
-        AssertUnknown(source);
-    }
-
-    [Fact]
-    public void Number_EndsAtNextToken()
-    {
-        AssertTokens(
-            "[1,-2.5e3]",
-            (TokenKind.BracketOpen, "["),
-            (TokenKind.Number, "1"),
-            (TokenKind.Comma, ","),
-            (TokenKind.Number, "-2.5e3"),
-            (TokenKind.BracketClose, "]"));
-    }
-
-    // ---- other input ----
-
-    [Theory]
-    [InlineData("@")]
-    [InlineData("#")]
-    [InlineData("\0")]
-    [InlineData("'")]
-    [InlineData("/")]
-    public void UnknownCharacter_IsOneCharacterError(string source)
-    {
-        AssertUnknown(source);
-    }
-
-    [Fact]
-    public void NulInTheMiddle_IsAnErrorNotTheEndOfFile()
-    {
-        var (tokens, diagnostics) = Lex("1\02");
-        Assert.Equal((TokenKind.Error, "\0"), tokens[1]);
-        Assert.Equal((TokenKind.Number, "2"), tokens[2]);
-        Assert.Equal(new Reported(DiagnosticSeverity.Error, 1, 1), Assert.Single(diagnostics));
+        var lexer = new Lexer(new LookaheadReader("\n  ab"));
+        var span = lexer.Next().Span;
+        Assert.Equal((3, 1, 2, 2), (span.Offset, span.Line, span.Column, span.Length));
     }
 
     // ---- whole documents ----
@@ -544,29 +347,20 @@ public class JsonLexerTests
         AssertTokens(
             "{ \"a\": [1, true, null],\r\n  \"b\": \"x\" }\n",
             (TokenKind.BraceOpen, "{"),
-            (TokenKind.Whitespace, " "),
-            (TokenKind.QuotedString, "\"a\""),
+            (TokenKind.Literal, "\"a\""),
             (TokenKind.Colon, ":"),
-            (TokenKind.Whitespace, " "),
             (TokenKind.BracketOpen, "["),
-            (TokenKind.Number, "1"),
+            (TokenKind.Literal, "1"),
             (TokenKind.Comma, ","),
-            (TokenKind.Whitespace, " "),
-            (TokenKind.True, "true"),
+            (TokenKind.Literal, "true"),
             (TokenKind.Comma, ","),
-            (TokenKind.Whitespace, " "),
-            (TokenKind.Null, "null"),
+            (TokenKind.Literal, "null"),
             (TokenKind.BracketClose, "]"),
             (TokenKind.Comma, ","),
-            (TokenKind.NewLine, "\r\n"),
-            (TokenKind.Whitespace, "  "),
-            (TokenKind.QuotedString, "\"b\""),
+            (TokenKind.Literal, "\"b\""),
             (TokenKind.Colon, ":"),
-            (TokenKind.Whitespace, " "),
-            (TokenKind.QuotedString, "\"x\""),
-            (TokenKind.Whitespace, " "),
-            (TokenKind.BraceClose, "}"),
-            (TokenKind.NewLine, "\n"));
+            (TokenKind.Literal, "\"x\""),
+            (TokenKind.BraceClose, "}"));
     }
 
     [Theory]
@@ -575,9 +369,17 @@ public class JsonLexerTests
     [InlineData("\"unterminated")]
     [InlineData("{ \"a\": tru, @ }\r\n\"x\\\"")]
     [InlineData("1.2.3e--4 \"\t\" nul")]
-    public void AnyInput_IsLexedCompletely(string source)
+    public void AnyInput_IsLexedOrRejectedAtAStringStart(string source)
     {
-        var (_, diagnostics) = Lex(source);
-        Assert.All(diagnostics, d => Assert.InRange(d.Offset + d.Length, 0, source.Length));
+        // Either the whole source is lexed, which Lex checks, or an unterminated string is reported
+        // at a position inside the source.
+        try
+        {
+            Lex(source);
+        }
+        catch (FormattingException error)
+        {
+            Assert.InRange(error.Offset, 0, source.Length);
+        }
     }
 }

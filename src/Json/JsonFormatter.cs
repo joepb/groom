@@ -13,16 +13,15 @@ internal sealed class JsonFormatter : Formatter
 
     public override FormatOptions DefaultOptions { get; } = FormatOptions.Default with { IndentSize = 2 };
 
-    public override bool TryFormat(string source, FormatOptions options, DiagnosticCallback onDiagnostic, [NotNullWhen(true)] out string? formatted)
+    public override string Format(string source, FormatOptions options)
     {
-        var parsed = Parser.Parse(source, onDiagnostic, out var detectedEndOfLine);
-        if (parsed == null)
-        {
-            formatted = null;
-            return false;
-        }
-        var doc = Printer.Print(parsed, source);
-        formatted = Renderer.Render(doc, options.Resolve(detectedEndOfLine));
-        return true;
+        var reader = new LookaheadReader(source);
+        var lexer = new Lexer(reader);
+        var parser = new Parser(lexer);
+        var node = parser.Parse();
+        var printer = new Printer(node, source);
+        var doc = printer.Print();
+        return Renderer.Render(doc, options.Resolve(reader.DetectedEndOfLine));
+
     }
 }

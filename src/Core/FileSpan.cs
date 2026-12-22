@@ -1,6 +1,6 @@
 namespace Groom.Core;
 
-public readonly record struct Span
+internal readonly record struct Span
 {
     public readonly int Offset;
     public readonly int Line;

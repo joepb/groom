@@ -7,94 +7,61 @@ namespace Groom.Json;
 internal sealed class Parser
 {
     const int MaxNesting = 512;
-    private readonly DiagnosticCallback _onDiagnostic;
     private readonly Lexer _lexer;
     private Token _current;
-    public EndOfLine? DetectedEndOfLine => _lexer.DetectedEndOfLine;
 
-    private Parser(string source, DiagnosticCallback onDiagnostic)
+    public Parser(Lexer lexer)
     {
-        _onDiagnostic = onDiagnostic;
-        _lexer = new Lexer(source, onDiagnostic);
+        _lexer = lexer;
         Advance();
     }
 
-    public static JsonNode? Parse(string source, DiagnosticCallback onDiagnostic, out EndOfLine? detectedEndOfLine)
+    public JsonNode Parse()
     {
-        var parser = new Parser(source, onDiagnostic);
-        var root = parser.ParseNode(1);
-
-        detectedEndOfLine = parser.DetectedEndOfLine;
-
-        if (root is null)
-            return null;
-
-        if (parser._current.Kind != TokenKind.EndOfFile)
-        {
-            parser.DiagnosticError("Unexpected content after file");
-            return null;
-        }
-
+        var root = ParseNode(1);
+        if (_current.Kind != TokenKind.EndOfFile)
+            throw new ParserException("Unexpected content after file", _current);
         return root;
     }
 
-    private JsonNode? ParseNode(int nesting)
+    private JsonNode ParseNode(int nesting)
     {
         var token = _current;
         Advance();
-        switch (token.Kind)
+        return token.Kind switch
         {
-            case TokenKind.QuotedString
-                or TokenKind.Number
-                or TokenKind.Null
-                or TokenKind.True
-                or TokenKind.False:
-                return new JsonScalar(token.Span);
-            case TokenKind.BraceOpen: return ParseObject(nesting);
-            case TokenKind.BracketOpen: return ParseArray(nesting);
-            case TokenKind.EndOfFile:
-                DiagnosticError("Unexpected end of file", token);
-                return null;
-            default:
-                DiagnosticError("Unexpected token", token);
-                return null;
-        }
+            TokenKind.Literal => new JsonScalar(token.Span),
+            TokenKind.BraceOpen => ParseObject(nesting),
+            TokenKind.BracketOpen => ParseArray(nesting),
+            TokenKind.EndOfFile => throw new ParserException("Unexpected end of file", token),
+            _ => throw new ParserException("Unexpected token", token),
+        };
     }
 
-    private JsonObject? ParseObject(int nesting)
+    private JsonObject ParseObject(int nesting)
     {
         if (nesting++ > MaxNesting)
-        {
-            DiagnosticError("Nesting overflow");
-            return null;
-        }
+            throw new ParserException("Nesting overflow", _current);
 
         if (_current.Kind == TokenKind.BraceClose)
         {
             Advance();
             return new JsonObject([]);
         }
+
         var members = new List<JsonMember>();
         while (true)
         {
-            if (_current.Kind != TokenKind.QuotedString)
-            {
-                DiagnosticError("Expected property name");
-                return null;
-            }
+            if (_current.Kind != TokenKind.Literal)
+                throw new ParserException("Expected property name", _current);
             var name = _current;
             Advance();
 
             if (_current.Kind != TokenKind.Colon)
-            {
-                DiagnosticError("Expected colon");
-                return null;
-            }
+                throw new ParserException("Expected colon", _current);
             Advance();
 
             var node = ParseNode(nesting);
-            if (node is null)
-                return null;
 
             members.Add(new JsonMember(name.Span, node));
             switch (_current.Kind)
@@ -106,19 +73,15 @@ internal sealed class Parser
                     Advance();
                     return new JsonObject(members);
                 default:
-                    DiagnosticError("Expected comma or end of object");
-                    return null;
+                    throw new ParserException("Expected comma or end of object", _current);
             }
         }
     }
 
-    private JsonArray? ParseArray(int nesting)
+    private JsonArray ParseArray(int nesting)
     {
         if (nesting++ > MaxNesting)
-        {
-            DiagnosticError("Nesting overflow");
-            return null;
-        }
+            throw new ParserException("Nesting overflow", _current);
 
         var items = new List<JsonNode>();
         if (_current.Kind == TokenKind.BracketClose)
@@ -129,8 +92,6 @@ internal sealed class Parser
         while (true)
         {
             var node = ParseNode(nesting);
-            if (node is null)
-                return null;
             items.Add(node);
             switch (_current.Kind)
             {
@@ -141,27 +102,18 @@ internal sealed class Parser
                     Advance();
                     return new JsonArray(items);
                 default:
-                    DiagnosticError("Expected comma or end of array");
-                    return null;
+                    throw new ParserException("Expected comma or end of array", _current);
             }
         }
     }
 
-    private void Advance()
-    {
-        do
-        {
-            _current = _lexer.Next();
-        }
-        while (_current.Kind is TokenKind.Whitespace or TokenKind.NewLine);
-    }
+    private void Advance() => _current = _lexer.Next();
 
-    private void DiagnosticError(string message, Token? token = null)
+    private sealed class ParserException : FormattingException
     {
-        token ??= _current;
-        // Suppress error tokens as the lexer will have reported them already
-        if (token.Value.Kind != TokenKind.Error)
-            _onDiagnostic(DiagnosticSeverity.Error, message, token.Value.Span);
+        public ParserException(string message, Token token) : base(message, token.Span)
+        {
+        }
     }
 }
 

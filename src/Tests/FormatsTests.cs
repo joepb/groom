@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Groom.Core;
 using Xunit;
 
@@ -6,15 +5,8 @@ namespace Groom.Tests;
 
 public class FormatsTests
 {
-    private static string Format(string source, FormatOptions? options = null)
-    {
-        Assert.True(Formats.Json.TryFormat(
-            source,
-            options ?? Formats.Json.DefaultOptions,
-            (_, message, _) => Assert.Fail(message),
-            out var formatted));
-        return formatted;
-    }
+    private static string Format(string source, FormatOptions? options = null) =>
+        Formats.Json.Format(source, options ?? Formats.Json.DefaultOptions);
 
     [Theory]
     [InlineData("a.json")]
@@ -54,25 +46,15 @@ public class FormatsTests
     }
 
     [Fact]
-    public void BadContentIsFormattedAsWrittenWithAWarning()
-    {
-        var severities = new List<DiagnosticSeverity>();
-
-        Assert.True(Formats.Json.TryFormat(
-            "[01]", Formats.Json.DefaultOptions, (severity, _, _) => severities.Add(severity), out var formatted));
-        Assert.Equal("[\n  01\n]\n", formatted);
-        Assert.Equal([DiagnosticSeverity.Warning], severities);
-    }
+    public void BadContentIsFormattedAsWritten() =>
+        Assert.Equal("[\n  01,\n  tru,\n  \"\\q\"\n]\n", Format("[01,tru,\"\\q\"]"));
 
     [Fact]
-    public void BadStructureGivesNoOutput()
+    public void BadStructureThrowsWithAPosition()
     {
-        var severities = new List<DiagnosticSeverity>();
+        var error = Assert.ThrowsAny<FormattingException>(() => Format("[\n  1 2]"));
 
-        Assert.False(Formats.Json.TryFormat(
-            "[1", Formats.Json.DefaultOptions, (severity, _, _) => severities.Add(severity), out var formatted));
-        Assert.Null(formatted);
-        Assert.Equal([DiagnosticSeverity.Error], severities);
+        Assert.Equal((1, 4), (error.Line, error.Column));
     }
 
     [Fact]
